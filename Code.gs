@@ -4,11 +4,14 @@
  * طريقة التركيب:
  * 1) أنشئ Google Sheet جديد  ->  Extensions  ->  Apps Script
  * 2) امسح الكود الموجود والصق هذا الملف بالكامل ثم احفظ.
- * 3) Deploy -> New deployment -> Web app
+ * 3) إنشاء الجداول: من شريط الأدوات اختر الدالة  setup  ثم اضغط Run (▶) ووافق على الصلاحيات.
+ *    (أو من الشيت نفسه: قائمة "مخزن الخردة" ← "إنشاء / تحديث الجداول")
+ *    ملاحظة: الجداول تُنشأ تلقائياً أيضاً مع أول طلب من التطبيق.
+ * 4) Deploy -> New deployment -> Web app
  *      Execute as: Me
  *      Who has access: Anyone
- * 4) انسخ رابط الـ Web app (ينتهي بـ /exec) وضعه في التطبيق من شاشة الإعدادات.
- * 5) أول دخول: المستخدم admin وكلمة المرور admin  (غيّرها فوراً من الإعدادات).
+ * 5) انسخ رابط الـ Web app (ينتهي بـ /exec) وضعه في التطبيق من شاشة الإعدادات.
+ * 6) أول دخول: المستخدم admin وكلمة المرور admin  (غيّرها فوراً من الإعدادات).
  *
  * عند تعديل الكود لاحقاً: Deploy -> Manage deployments -> Edit -> New version (حتى يبقى نفس الرابط).
  * الشيتات والأعمدة الجديدة تُنشأ تلقائياً، والبيانات القديمة تُرحَّل تلقائياً.
@@ -33,6 +36,45 @@ const SHEETS = {
 };
 
 const TOKEN_DAYS = 30;
+
+/* ====================== إنشاء الجداول (تشغيل يدوي) ====================== */
+
+/**
+ * شغّل هذه الدالة من محرر Apps Script (اخترها من القائمة ثم Run) لإنشاء كل الجداول.
+ * آمنة للتشغيل أكثر من مرة: لا تمسح أي بيانات، فقط تنشئ الناقص وتضيف الأعمدة الجديدة.
+ */
+function setup() {
+  PropertiesService.getScriptProperties().deleteProperty('SCHEMA_VERSION');
+  setup_();
+  const ss = ss_();
+  removeDefaultSheet_(ss);
+  const msg = 'تم إنشاء الجداول بنجاح (' + Object.keys(SHEETS).length + ' جدول)\nالشيت: ' + ss.getUrl() + '\nالدخول: admin / admin';
+  Logger.log(msg);
+  return msg;
+}
+
+/** قائمة داخل الشيت */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('مخزن الخردة')
+    .addItem('إنشاء / تحديث الجداول', 'setupFromMenu')
+    .addToUi();
+}
+
+function setupFromMenu() {
+  SpreadsheetApp.getUi().alert(setup());
+}
+
+/** حذف الورقة الافتراضية الفارغة (Sheet1 / ورقة1) بعد إنشاء الجداول */
+function removeDefaultSheet_(ss) {
+  ss.getSheets().forEach(sh => {
+    const name = sh.getName();
+    if (SHEETS[name]) return;
+    if (['Sheet1', 'ورقة1', 'ورقة 1', 'الورقة1'].indexOf(name) >= 0 && sh.getLastRow() === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(sh);
+    }
+  });
+}
 
 /* ====================== نقاط الدخول ====================== */
 
@@ -118,8 +160,28 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/**
+ * الشيت المستخدم كقاعدة بيانات:
+ * - لو السكريبت مربوط بشيت (Extensions -> Apps Script) يستخدم نفس الشيت.
+ * - لو السكريبت مستقل (script.google.com) ينشئ شيت جديد مرة واحدة ويحفظ رقمه.
+ */
+let SS_CACHE_ = null;
 function ss_() {
-  return SpreadsheetApp.getActiveSpreadsheet();
+  if (SS_CACHE_) return SS_CACHE_;
+  let ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
+  if (!ss) {
+    const props = PropertiesService.getScriptProperties();
+    const id = props.getProperty('SPREADSHEET_ID');
+    if (id) {
+      ss = SpreadsheetApp.openById(id);
+    } else {
+      ss = SpreadsheetApp.create('مخزن الخردة - قاعدة البيانات');
+      props.setProperty('SPREADSHEET_ID', ss.getId());
+    }
+  }
+  SS_CACHE_ = ss;
+  return ss;
 }
 
 function sheet_(name) {
