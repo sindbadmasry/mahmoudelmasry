@@ -1,24 +1,17 @@
 {
-  "name": "2M",
-  "short_name": "2M",
-  "description": " 2M  لإدارة المخزن والصيانة والمحافظ",
-  "start_url": "https://sindbadmasry.github.io/mahmoudelmasry/",
+  "name": "مخزن الخردة",
+  "short_name": "الخردة",
+  "description": "نظام بسيط لإدارة مخزن الخردة: مشتريات، مبيعات، مخزون، حسابات العملاء والموردين",
+  "start_url": "./",
+  "scope": "./",
+  "dir": "rtl",
+  "lang": "ar",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3b82f6",
+  "theme_color": "#d97706",
   "orientation": "portrait-primary",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }
