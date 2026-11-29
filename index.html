@@ -10,7 +10,9 @@
 <meta name="apple-mobile-web-app-title" content="مخزن الخردة">
 <title>مخزن الخردة</title>
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <script src="https://cdn.tailwindcss.com"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
@@ -47,9 +49,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 <div x-show="!isLoggedIn" x-cloak class="fixed inset-0 z-[2000] bg-slate-100 flex items-center justify-center p-6 overflow-y-auto">
   <div class="w-full max-w-md bg-white p-8 rounded-[2.5rem] shadow-2xl">
     <div class="text-center mb-8">
-      <div class="w-24 h-24 bg-amber-600 rounded-3xl mx-auto flex items-center justify-center text-white text-4xl mb-4 shadow-xl shadow-amber-200">
-        <i class="fa-solid fa-recycle"></i>
-      </div>
+      <img src="icon-192.png" alt="" class="w-28 h-28 rounded-full mx-auto mb-4 shadow-xl shadow-amber-200">
       <h2 class="text-3xl font-black text-slate-800" x-text="shopName"></h2>
       <p class="text-slate-400 font-bold">تسجيل الدخول</p>
     </div>
@@ -70,7 +70,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   <!-- الهيدر -->
   <header class="bg-white/90 backdrop-blur-md sticky top-0 z-40 border-b px-6 py-4 flex justify-between items-center shadow-sm">
     <div class="flex items-center gap-3">
-      <div class="w-10 h-10 bg-amber-600 rounded-xl flex items-center justify-center text-white shadow-lg"><i class="fa-solid fa-recycle"></i></div>
+      <img src="icon-192.png" alt="" class="w-10 h-10 rounded-full shadow-lg">
       <div>
         <h1 class="font-black text-lg leading-tight" x-text="shopName"></h1>
         <p class="text-[10px] font-bold text-amber-600" x-text="user.username + ' (' + (isAdmin ? 'مدير' : 'موظف') + ')' + (defaultWh ? ' - ' + whName(defaultWh) : '')"></p>
