@@ -25,6 +25,9 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 .lbl { display: block; font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 4px; }
 .tx-buy { border-right: 6px solid #10b981; }
 .tx-sell { border-right: 6px solid #3b82f6; }
+.tx-move { border-right: 6px solid #8b5cf6; }
+.tx-waste { border-right: 6px solid #ef4444; }
+.chip { padding: .4rem .8rem; border-radius: .75rem; font-size: 11px; font-weight: 900; white-space: nowrap; }
 </style>
 </head>
 <body x-data="scrapApp()" x-init="init()" class="bg-slate-50 text-slate-900 min-h-screen pb-28">
@@ -50,11 +53,9 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <h2 class="text-3xl font-black text-slate-800" x-text="shopName"></h2>
       <p class="text-slate-400 font-bold">تسجيل الدخول</p>
     </div>
-
     <div x-show="!apiUrl" class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-800 text-xs font-bold">
       <i class="fa-solid fa-triangle-exclamation ml-1"></i> لم يتم ضبط رابط Google Apps Script بعد. اضغط على "إعدادات الاتصال" بالأسفل.
     </div>
-
     <div class="space-y-4">
       <input type="text" x-model="loginForm.username" placeholder="اسم المستخدم" class="inp p-5 text-center">
       <input type="password" x-model="loginForm.password" @keyup.enter="login()" placeholder="كلمة المرور" class="inp p-5 text-center">
@@ -72,7 +73,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <div class="w-10 h-10 bg-amber-600 rounded-xl flex items-center justify-center text-white shadow-lg"><i class="fa-solid fa-recycle"></i></div>
       <div>
         <h1 class="font-black text-lg leading-tight" x-text="shopName"></h1>
-        <p class="text-[10px] font-bold text-amber-600" x-text="user.username + ' (' + (isAdmin ? 'مدير' : 'موظف') + ')'"></p>
+        <p class="text-[10px] font-bold text-amber-600" x-text="user.username + ' (' + (isAdmin ? 'مدير' : 'موظف') + ')' + (defaultWh ? ' - ' + whName(defaultWh) : '')"></p>
       </div>
     </div>
     <div class="flex gap-2">
@@ -87,28 +88,32 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
     <div x-show="currentTab === 'home'" class="space-y-5">
       <div class="grid grid-cols-2 gap-3">
         <button @click="openTxModal('شراء')" class="p-5 bg-emerald-600 text-white rounded-3xl shadow-lg shadow-emerald-200 active:scale-95 transition-all">
-          <i class="fa-solid fa-truck-ramp-box text-3xl mb-2"></i>
-          <p class="font-black">شراء / توريد</p>
+          <i class="fa-solid fa-truck-ramp-box text-3xl mb-2"></i><p class="font-black">شراء / توريد</p>
         </button>
         <button @click="openTxModal('بيع')" class="p-5 bg-blue-600 text-white rounded-3xl shadow-lg shadow-blue-200 active:scale-95 transition-all">
-          <i class="fa-solid fa-hand-holding-dollar text-3xl mb-2"></i>
-          <p class="font-black">بيع</p>
+          <i class="fa-solid fa-hand-holding-dollar text-3xl mb-2"></i><p class="font-black">بيع</p>
         </button>
-        <button @click="openPaymentModal('قبض')" class="p-3 bg-white border rounded-2xl font-black text-sm text-emerald-700"><i class="fa-solid fa-arrow-down ml-1"></i> سند قبض</button>
-        <button @click="openPaymentModal('صرف')" class="p-3 bg-white border rounded-2xl font-black text-sm text-rose-700"><i class="fa-solid fa-arrow-up ml-1"></i> سند صرف</button>
-        <button @click="openExpenseModal()" class="col-span-2 p-3 bg-white border rounded-2xl font-black text-sm text-amber-700"><i class="fa-solid fa-receipt ml-1"></i> تسجيل مصروف</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button @click="openMoveModal('نقل')" class="p-3 bg-white border rounded-2xl font-black text-xs text-violet-700"><i class="fa-solid fa-dolly block text-lg mb-1"></i>نقل بين المخازن</button>
+        <button @click="openMoveModal('هالك')" class="p-3 bg-white border rounded-2xl font-black text-xs text-rose-700"><i class="fa-solid fa-dumpster-fire block text-lg mb-1"></i>هالك</button>
+        <button @click="openExpenseModal()" class="p-3 bg-white border rounded-2xl font-black text-xs text-amber-700"><i class="fa-solid fa-receipt block text-lg mb-1"></i>مصروف</button>
+        <button @click="openPaymentModal('قبض')" class="p-3 bg-white border rounded-2xl font-black text-xs text-emerald-700"><i class="fa-solid fa-arrow-down block text-lg mb-1"></i>سند قبض</button>
+        <button @click="openPaymentModal('صرف')" class="p-3 bg-white border rounded-2xl font-black text-xs text-rose-700"><i class="fa-solid fa-arrow-up block text-lg mb-1"></i>سند صرف</button>
+        <button @click="openCashTransferModal()" class="p-3 bg-white border rounded-2xl font-black text-xs text-slate-700"><i class="fa-solid fa-money-bill-transfer block text-lg mb-1"></i>تحويل نقدية</button>
       </div>
 
       <div x-show="isAdmin" class="bg-gradient-to-br from-amber-600 to-orange-700 p-5 rounded-3xl text-white shadow-xl relative overflow-hidden">
-        <p class="text-xs font-bold opacity-80"><i class="fa-solid fa-vault ml-1"></i> رصيد الخزنة (الكاش)</p>
-        <h3 class="text-3xl font-black tabular-nums mt-1" x-text="fmt(cashBalance) + ' ج'"></h3>
-        <div class="flex gap-4 mt-3 text-[11px] font-bold opacity-90">
-          <span>قيمة المخزون: <b x-text="fmt(stockValue)"></b> ج</span>
+        <p class="text-xs font-bold opacity-80"><i class="fa-solid fa-vault ml-1"></i> إجمالي النقدية في كل الخزائن</p>
+        <h3 class="text-3xl font-black tabular-nums mt-1" x-text="fmt(totalCash) + ' ج'"></h3>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[11px] font-bold opacity-90">
+          <span>قيمة المخزون: <b x-text="fmt(stockValue())"></b> ج</span>
+          <span>سلف قائمة: <b x-text="fmt(totalAdvances)"></b> ج</span>
         </div>
         <i class="fa-solid fa-recycle absolute -bottom-4 -left-4 text-8xl opacity-10"></i>
       </div>
 
-      <!-- فلتر التاريخ -->
+      <!-- فلتر التقرير -->
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
         <p class="text-[10px] font-black text-slate-500 mb-3">فترة التقرير</p>
         <div class="flex gap-2 mb-3">
@@ -119,6 +124,13 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <div class="grid grid-cols-2 gap-2">
           <div><label class="lbl">من</label><input type="date" x-model="filter.from" class="inp text-xs p-2"></div>
           <div><label class="lbl">إلى</label><input type="date" x-model="filter.to" class="inp text-xs p-2"></div>
+          <div class="col-span-2">
+            <label class="lbl">المخزن</label>
+            <select x-model="filter.wh" class="inp text-xs p-2">
+              <option value="">كل المخازن</option>
+              <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -144,9 +156,15 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <p class="text-xl font-black text-rose-600 tabular-nums" x-text="fmt(stats.expenses)"></p>
         </div>
         <template x-if="isAdmin">
-          <div class="col-span-2 bg-slate-900 p-4 rounded-2xl text-white shadow-sm flex justify-between items-center">
-            <p class="font-black text-sm">صافي الربح للفترة</p>
-            <p class="text-2xl font-black tabular-nums" :class="stats.netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'" x-text="fmt(stats.netProfit) + ' ج'"></p>
+          <div class="bg-white p-4 rounded-2xl border-r-4 border-orange-500 shadow-sm">
+            <p class="text-[10px] font-black text-slate-400">خسائر الهالك وفروق الجرد</p>
+            <p class="text-xl font-black text-orange-600 tabular-nums" x-text="fmt(stats.wasteLoss)"></p>
+          </div>
+        </template>
+        <template x-if="isAdmin">
+          <div class="bg-slate-900 p-4 rounded-2xl text-white shadow-sm">
+            <p class="text-[10px] font-black opacity-70">صافي الربح للفترة</p>
+            <p class="text-xl font-black tabular-nums" :class="stats.netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'" x-text="fmt(stats.netProfit)"></p>
           </div>
         </template>
       </div>
@@ -157,19 +175,20 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <div class="overflow-x-auto custom-scrollbar">
           <table class="w-full text-xs">
             <thead class="bg-slate-50 text-slate-500">
-              <tr><th class="p-2 text-right">الصنف</th><th class="p-2">وارد</th><th class="p-2">منصرف</th><th class="p-2">قيمة الشراء</th><th class="p-2">قيمة البيع</th></tr>
+              <tr><th class="p-2 text-right">الصنف</th><th class="p-2">مشتريات</th><th class="p-2">مبيعات</th><th class="p-2">هالك</th><th class="p-2">قيمة الشراء</th><th class="p-2">قيمة البيع</th></tr>
             </thead>
             <tbody>
               <template x-for="r in materialReport" :key="r.id">
                 <tr class="border-t font-bold">
                   <td class="p-2" x-text="r.name"></td>
-                  <td class="p-2 text-center text-emerald-600" x-text="fmt(r.inQty) + ' ' + r.unit"></td>
-                  <td class="p-2 text-center text-blue-600" x-text="fmt(r.outQty) + ' ' + r.unit"></td>
+                  <td class="p-2 text-center text-emerald-600" x-text="fmt(r.inQty)"></td>
+                  <td class="p-2 text-center text-blue-600" x-text="fmt(r.outQty)"></td>
+                  <td class="p-2 text-center text-rose-600" x-text="fmt(r.wasteQty)"></td>
                   <td class="p-2 text-center" x-text="fmt(r.inValue)"></td>
                   <td class="p-2 text-center" x-text="fmt(r.outValue)"></td>
                 </tr>
               </template>
-              <tr x-show="!materialReport.length"><td colspan="5" class="p-4 text-center text-slate-400 font-bold">لا توجد حركات في هذه الفترة</td></tr>
+              <tr x-show="!materialReport.length"><td colspan="6" class="p-4 text-center text-slate-400 font-bold">لا توجد حركات في هذه الفترة</td></tr>
             </tbody>
           </table>
         </div>
@@ -182,7 +201,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <div class="px-4 py-3 border-b last:border-0 flex justify-between items-center">
             <div>
               <p class="font-black text-sm" x-text="e.Description"></p>
-              <p class="text-[10px] text-slate-400 font-bold" x-text="fmtDate(e.Date) + (e.Notes ? ' - ' + e.Notes : '')"></p>
+              <p class="text-[10px] text-slate-400 font-bold" x-text="fmtDate(e.Date) + ' - ' + sourceLabel(e) + (e.Notes ? ' - ' + e.Notes : '')"></p>
             </div>
             <div class="flex items-center gap-2">
               <span class="font-black text-rose-600 tabular-nums" x-text="fmt(e.Amount)"></span>
@@ -196,24 +215,30 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
     <!-- ===================== الحركات ===================== -->
     <div x-show="currentTab === 'moves'" class="space-y-4">
-      <div class="flex gap-2">
-        <button @click="openTxModal('شراء')" class="flex-1 p-3 bg-emerald-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-plus ml-1"></i> شراء</button>
-        <button @click="openTxModal('بيع')" class="flex-1 p-3 bg-blue-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-plus ml-1"></i> بيع</button>
+      <div class="grid grid-cols-4 gap-2">
+        <button @click="openTxModal('شراء')" class="p-3 bg-emerald-600 text-white rounded-2xl font-black text-xs">+ شراء</button>
+        <button @click="openTxModal('بيع')" class="p-3 bg-blue-600 text-white rounded-2xl font-black text-xs">+ بيع</button>
+        <button @click="openMoveModal('نقل')" class="p-3 bg-violet-600 text-white rounded-2xl font-black text-xs">+ نقل</button>
+        <button @click="openMoveModal('هالك')" class="p-3 bg-rose-600 text-white rounded-2xl font-black text-xs">+ هالك</button>
       </div>
       <div class="bg-white p-3 rounded-2xl shadow-sm space-y-2">
-        <input type="text" x-model="txSearch" placeholder="بحث بالاسم أو الصنف..." class="inp text-sm">
-        <div class="flex gap-2">
-          <template x-for="f in [{v:'all',n:'الكل'},{v:'شراء',n:'مشتريات'},{v:'بيع',n:'مبيعات'},{v:'pay',n:'سندات'}]">
-            <button @click="txFilter = f.v" :class="txFilter === f.v ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'" class="flex-1 p-2 rounded-xl text-[11px] font-black" x-text="f.n"></button>
+        <input type="text" x-model="txSearch" placeholder="بحث بالاسم أو الصنف أو الملاحظات..." class="inp text-sm">
+        <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+          <template x-for="f in [{v:'all',n:'الكل'},{v:'شراء',n:'مشتريات'},{v:'بيع',n:'مبيعات'},{v:'stock',n:'نقل وهالك'},{v:'pay',n:'سندات'}]">
+            <button @click="txFilter = f.v" :class="txFilter === f.v ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'" class="chip flex-1" x-text="f.n"></button>
           </template>
         </div>
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-3 gap-2">
           <input type="date" x-model="filter.from" class="inp text-xs p-2">
           <input type="date" x-model="filter.to" class="inp text-xs p-2">
+          <select x-model="filter.wh" class="inp text-xs p-2">
+            <option value="">كل المخازن</option>
+            <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
         </div>
       </div>
 
-      <template x-if="txFilter !== 'pay'">
+      <template x-if="txFilter === 'all' || txFilter === 'شراء' || txFilter === 'بيع'">
         <div class="space-y-2">
           <template x-for="t in filteredTx" :key="t.ID">
             <div class="bg-white p-4 rounded-2xl shadow-sm" :class="t.Type === 'شراء' ? 'tx-buy' : 'tx-sell'">
@@ -221,7 +246,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
                 <div>
                   <p class="font-black"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="t.Type === 'شراء' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'" x-text="t.Type"></span><span x-text="t.Material_Name"></span></p>
                   <p class="text-xs font-bold text-slate-500 mt-1" x-text="t.Party"></p>
-                  <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(t.Date, true) + ' - ' + t.User"></p>
+                  <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(t.Date, true) + ' - ' + whName(txWh(t)) + ' - ' + t.User"></p>
                 </div>
                 <div class="text-left">
                   <p class="font-black text-lg tabular-nums" x-text="fmt(t.Total) + ' ج'"></p>
@@ -230,6 +255,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
                 </div>
               </div>
               <p x-show="t.Gross" class="text-[10px] font-bold text-slate-400 mt-1" x-text="'قائم: ' + fmt(t.Gross) + ' - فارغ: ' + fmt(t.Tare) + ' = صافي: ' + fmt(t.Qty)"></p>
+              <p x-show="num(t.Paid) > 0" class="text-[10px] font-bold text-slate-400" x-text="(t.Type === 'شراء' ? 'دُفع من: ' : 'استُلم في: ') + sourceLabel(t)"></p>
               <p x-show="t.Notes" class="text-[11px] text-slate-500 mt-1" x-text="t.Notes"></p>
               <div class="flex gap-2 mt-2 justify-end">
                 <button @click="printTx(t)" class="px-3 py-1 bg-slate-100 rounded-lg text-[11px] font-black text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
@@ -237,17 +263,46 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
               </div>
             </div>
           </template>
-          <p x-show="!filteredTx.length" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
+          <p x-show="!filteredTx.length && txFilter !== 'all'" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
         </div>
       </template>
+
+      <template x-if="txFilter === 'all' || txFilter === 'stock'">
+        <div class="space-y-2">
+          <template x-for="m in filteredMoves" :key="m.ID">
+            <div class="bg-white p-4 rounded-2xl shadow-sm" :class="m.Type === 'نقل' ? 'tx-move' : 'tx-waste'">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-black"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="m.Type === 'نقل' ? 'bg-violet-100 text-violet-700' : 'bg-rose-100 text-rose-700'" x-text="m.Type"></span><span x-text="m.Material_Name"></span></p>
+                  <p class="text-xs font-bold text-slate-500 mt-1" x-text="m.Type === 'نقل' ? whName(m.From_Warehouse) + ' ← ' + whName(m.To_Warehouse) : whName(m.From_Warehouse)"></p>
+                  <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(m.Date, true) + ' - ' + m.User"></p>
+                </div>
+                <div class="text-left text-[11px] font-bold">
+                  <template x-if="m.Type === 'نقل'"><div><p>مرسل: <b x-text="fmt(m.Qty_Sent)"></b></p><p>مستلم: <b x-text="fmt(m.Qty_Received)"></b></p></div></template>
+                  <template x-if="m.Type === 'جرد'"><div><p>دفتري: <b x-text="fmt(m.Qty_Sent)"></b></p><p>فعلي: <b x-text="fmt(m.Qty_Received)"></b></p></div></template>
+                  <p x-show="num(m.Waste_Qty) !== 0" class="font-black" :class="num(m.Waste_Qty) > 0 ? 'text-rose-600' : 'text-emerald-600'" x-text="(num(m.Waste_Qty) > 0 ? 'هالك/عجز: ' : 'زيادة: ') + fmt(Math.abs(m.Waste_Qty)) + ' ' + unitOf(m.Material_ID)"></p>
+                  <p x-show="isAdmin && num(m.Cost_Value) !== 0" class="text-slate-400" x-text="'القيمة: ' + fmt(m.Cost_Value) + ' ج'"></p>
+                </div>
+              </div>
+              <p x-show="m.Notes" class="text-[11px] text-slate-500 mt-1" x-text="m.Notes"></p>
+              <div class="flex gap-2 mt-2 justify-end">
+                <button @click="printMove(m)" class="px-3 py-1 bg-slate-100 rounded-lg text-[11px] font-black text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+                <button x-show="isAdmin" @click="confirmDelete('deleteStockMove', m.ID, 'حذف هذه الحركة؟ سيتم عكس أثرها على المخزون.')" class="px-3 py-1 bg-rose-50 rounded-lg text-[11px] font-black text-rose-600"><i class="fa-solid fa-trash ml-1"></i> حذف</button>
+              </div>
+            </div>
+          </template>
+          <p x-show="!filteredMoves.length && txFilter === 'stock'" class="text-center text-slate-400 font-bold py-8">لا توجد حركات مخزون</p>
+        </div>
+      </template>
+      <p x-show="txFilter === 'all' && !filteredTx.length && !filteredMoves.length" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
 
       <template x-if="txFilter === 'pay'">
         <div class="space-y-2">
           <template x-for="p in filteredPayments" :key="p.ID">
-            <div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between items-center" :class="p.Type === 'قبض' ? 'tx-buy' : 'tx-sell'">
+            <div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between items-center" :class="p.Type === 'قبض' ? 'tx-buy' : 'tx-waste'">
               <div>
                 <p class="font-black"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="p.Type === 'قبض' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'" x-text="'سند ' + p.Type"></span><span x-text="p.Party"></span></p>
-                <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(p.Date, true) + ' - ' + p.User + (p.Notes ? ' - ' + p.Notes : '')"></p>
+                <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(p.Date, true) + ' - ' + sourceLabel(p) + ' - ' + p.User + (p.Notes ? ' - ' + p.Notes : '')"></p>
               </div>
               <div class="flex items-center gap-2">
                 <span class="font-black tabular-nums" x-text="fmt(p.Amount) + ' ج'"></span>
@@ -262,9 +317,20 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
     <!-- ===================== المخزن ===================== -->
     <div x-show="currentTab === 'stock'" class="space-y-4">
+      <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+        <button @click="stockWh = ''" :class="stockWh === '' ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip shadow-sm">كل المخازن</button>
+        <template x-for="w in warehouses" :key="w.ID">
+          <button @click="stockWh = w.ID" :class="stockWh === w.ID ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip shadow-sm" x-text="w.Name"></button>
+        </template>
+      </div>
       <div class="flex gap-2">
         <input type="text" x-model="matSearch" placeholder="بحث عن صنف..." class="inp text-sm flex-1">
         <button x-show="isAdmin" @click="openMaterialModal()" class="px-4 bg-amber-600 text-white rounded-2xl font-black text-sm whitespace-nowrap"><i class="fa-solid fa-plus ml-1"></i> صنف</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button @click="openMoveModal('نقل')" class="p-2 bg-violet-50 text-violet-700 rounded-xl font-black text-xs"><i class="fa-solid fa-dolly ml-1"></i> نقل</button>
+        <button @click="openMoveModal('هالك')" class="p-2 bg-rose-50 text-rose-700 rounded-xl font-black text-xs"><i class="fa-solid fa-dumpster-fire ml-1"></i> هالك</button>
+        <button x-show="isAdmin" @click="openMoveModal('جرد')" class="p-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs"><i class="fa-solid fa-clipboard-check ml-1"></i> جرد</button>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div class="bg-white p-4 rounded-2xl shadow-sm">
@@ -272,13 +338,13 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <p class="text-xl font-black" x-text="materials.length"></p>
         </div>
         <div class="bg-white p-4 rounded-2xl shadow-sm" x-show="isAdmin">
-          <p class="text-[10px] font-black text-slate-400">قيمة المخزون (بالتكلفة)</p>
-          <p class="text-xl font-black text-amber-600 tabular-nums" x-text="fmt(stockValue)"></p>
+          <p class="text-[10px] font-black text-slate-400" x-text="'قيمة المخزون' + (stockWh ? ' - ' + whName(stockWh) : '')"></p>
+          <p class="text-xl font-black text-amber-600 tabular-nums" x-text="fmt(stockValue(stockWh))"></p>
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <template x-for="m in filteredMaterials" :key="m.ID">
-          <div class="bg-white p-4 rounded-2xl shadow-sm border-2" :class="num(m.Stock) <= num(m.Min_Stock) && num(m.Min_Stock) > 0 ? 'border-rose-200' : 'border-transparent'">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border-2" :class="isLow(m) ? 'border-rose-200' : 'border-transparent'">
             <div class="flex justify-between items-start">
               <div>
                 <p class="font-black text-lg" x-text="m.Name"></p>
@@ -290,14 +356,20 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
                 <p x-show="isAdmin" class="text-[10px] font-bold text-slate-400" x-text="'متوسط التكلفة: ' + fmt(m.Avg_Cost)"></p>
               </div>
               <div class="text-left">
-                <p class="text-2xl font-black tabular-nums" :class="num(m.Stock) <= 0 ? 'text-rose-600' : 'text-slate-800'" x-text="fmt(m.Stock)"></p>
+                <p class="text-2xl font-black tabular-nums" :class="matQty(m) <= 0 ? 'text-rose-600' : 'text-slate-800'" x-text="fmt(matQty(m))"></p>
                 <p class="text-[10px] font-bold text-slate-400" x-text="m.Unit"></p>
               </div>
             </div>
-            <p x-show="num(m.Stock) <= num(m.Min_Stock) && num(m.Min_Stock) > 0" class="text-[10px] font-black text-rose-600 mt-1"><i class="fa-solid fa-triangle-exclamation"></i> أقل من الحد الأدنى</p>
+            <div x-show="!stockWh && warehouses.length > 1" class="flex flex-wrap gap-1 mt-2">
+              <template x-for="s in stockBreakdown(m.ID)" :key="s.wh">
+                <span class="text-[10px] font-black px-2 py-0.5 bg-slate-100 rounded-full" x-text="whName(s.wh) + ': ' + fmt(s.qty)"></span>
+              </template>
+            </div>
+            <p x-show="isLow(m)" class="text-[10px] font-black text-rose-600 mt-1"><i class="fa-solid fa-triangle-exclamation"></i> أقل من الحد الأدنى</p>
             <div class="flex gap-2 mt-3">
               <button @click="openTxModal('شراء', m)" class="flex-1 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[11px] font-black">شراء</button>
               <button @click="openTxModal('بيع', m)" class="flex-1 py-2 bg-blue-50 text-blue-700 rounded-xl text-[11px] font-black">بيع</button>
+              <button @click="openMoveModal('نقل', m)" class="flex-1 py-2 bg-violet-50 text-violet-700 rounded-xl text-[11px] font-black">نقل</button>
               <button x-show="isAdmin" @click="openMaterialModal(m)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-black"><i class="fa-solid fa-pen"></i></button>
               <button x-show="isAdmin" @click="confirmDelete('deleteMaterial', m.ID, 'حذف الصنف ' + m.Name + '؟')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px] font-black"><i class="fa-solid fa-trash"></i></button>
             </div>
@@ -305,6 +377,112 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         </template>
       </div>
       <p x-show="!filteredMaterials.length" class="text-center text-slate-400 font-bold py-8">لا توجد أصناف. <span x-show="isAdmin">أضف أول صنف (نحاس، حديد، ألومنيوم...)</span></p>
+
+      <!-- إدارة المخازن -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <p class="font-black"><i class="fa-solid fa-warehouse ml-1 text-amber-600"></i> المخازن</p>
+          <button x-show="isAdmin" @click="openWarehouseModal()" class="px-3 py-2 bg-amber-600 text-white rounded-xl font-black text-xs"><i class="fa-solid fa-plus ml-1"></i> مخزن جديد</button>
+        </div>
+        <template x-for="w in warehouses" :key="w.ID">
+          <div class="p-3 bg-slate-50 rounded-2xl flex justify-between items-center">
+            <div>
+              <p class="font-black text-sm" x-text="w.Name"></p>
+              <p class="text-[10px] font-bold text-slate-400" x-text="(w.Location ? w.Location + ' - ' : '') + (w.Cashbox_ID ? cbName(w.Cashbox_ID) : 'بدون خزنة')"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span x-show="isAdmin" class="text-xs font-black text-amber-700 tabular-nums" x-text="fmt(stockValue(w.ID)) + ' ج'"></span>
+              <button x-show="isAdmin" @click="openWarehouseModal(w)" class="p-2 text-slate-400"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="isAdmin" @click="confirmDelete('deleteWarehouse', w.ID, 'حذف ' + w.Name + '؟')" class="p-2 text-rose-400"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- ===================== الخزائن والسلف ===================== -->
+    <div x-show="currentTab === 'cash'" class="space-y-4">
+      <div x-show="isAdmin" class="bg-gradient-to-br from-slate-800 to-slate-900 p-5 rounded-3xl text-white shadow-xl">
+        <p class="text-xs font-bold opacity-70"><i class="fa-solid fa-vault ml-1"></i> إجمالي النقدية</p>
+        <h3 class="text-3xl font-black tabular-nums mt-1" x-text="fmt(totalCash) + ' ج'"></h3>
+      </div>
+      <div class="flex gap-2">
+        <button @click="openCashTransferModal()" class="flex-1 p-3 bg-slate-800 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-money-bill-transfer ml-1"></i> تحويل بين الخزائن</button>
+        <button x-show="isAdmin" @click="openCashboxModal()" class="flex-1 p-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-plus ml-1"></i> خزنة جديدة</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <template x-for="c in cashboxes" :key="c.ID">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border-2" :class="c.Is_General === 'نعم' ? 'border-amber-300' : 'border-transparent'">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="font-black"><span x-text="c.Name"></span>
+                  <span x-show="c.Is_General === 'نعم'" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">عامة</span>
+                </p>
+                <p class="text-[10px] font-bold text-slate-400" x-text="c.Warehouse_ID ? 'تابعة لـ ' + whName(c.Warehouse_ID) : (c.Is_General === 'نعم' ? 'الخزنة الرئيسية للشركة' : 'خزنة مستقلة')"></p>
+              </div>
+              <p x-show="isAdmin" class="text-xl font-black tabular-nums" :class="cashboxBalance(c.ID) < 0 ? 'text-rose-600' : 'text-slate-800'" x-text="fmt(cashboxBalance(c.ID))"></p>
+            </div>
+            <div class="flex gap-2 mt-3">
+              <button x-show="isAdmin" @click="openLedger('cashbox', c.ID)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-file-lines ml-1"></i> كشف الخزنة</button>
+              <button x-show="isAdmin" @click="openCashboxModal(c)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px]"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="isAdmin && c.Is_General !== 'نعم'" @click="confirmDelete('deleteCashbox', c.ID, 'حذف ' + c.Name + '؟')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px]"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- السلف -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <div>
+            <p class="font-black"><i class="fa-solid fa-hand-holding-hand ml-1 text-amber-600"></i> السلف والعُهد (التزامات)</p>
+            <p class="text-[10px] font-bold text-slate-400">مبالغ تُسلّم للمحاسب لتسيير العمل، وتبقى التزاماً عليه حتى يسوّيها بمصروفات أو يردّها</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button x-show="isAdmin" @click="openAdvanceModal('صرف')" class="p-2 bg-amber-600 text-white rounded-xl font-black text-[11px]">صرف سلفة</button>
+          <button @click="openAdvanceModal('رد')" class="p-2 bg-emerald-50 text-emerald-700 rounded-xl font-black text-[11px]">رد سلفة</button>
+          <button @click="openExpenseModal(holders[0] ? 'ADV:' + holders[0] : '')" class="p-2 bg-rose-50 text-rose-700 rounded-xl font-black text-[11px]">تسوية بمصروف</button>
+        </div>
+        <div class="p-3 bg-amber-50 rounded-2xl flex justify-between items-center">
+          <span class="text-xs font-black text-amber-800">إجمالي السلف القائمة</span>
+          <span class="font-black text-amber-800 tabular-nums" x-text="fmt(totalAdvances) + ' ج'"></span>
+        </div>
+        <template x-for="h in holders" :key="h">
+          <div class="p-3 bg-slate-50 rounded-2xl">
+            <div class="flex justify-between items-center">
+              <p class="font-black text-sm"><i class="fa-solid fa-user-tie ml-1 text-slate-400"></i><span x-text="h"></span></p>
+              <p class="font-black tabular-nums text-sm" :class="holderBalance(h) > 0.001 ? 'text-amber-700' : (holderBalance(h) < -0.001 ? 'text-rose-600' : 'text-slate-400')" x-text="holderText(holderBalance(h))"></p>
+            </div>
+            <div class="flex gap-2 mt-2">
+              <button @click="openLedger('holder', h)" class="flex-1 py-1.5 bg-white text-slate-700 rounded-lg text-[10px] font-black">كشف حساب</button>
+              <button @click="openExpenseModal('ADV:' + h)" class="flex-1 py-1.5 bg-white text-rose-700 rounded-lg text-[10px] font-black">مصروف منها</button>
+              <button @click="openAdvanceModal('رد', h, Math.max(holderBalance(h), 0))" class="flex-1 py-1.5 bg-white text-emerald-700 rounded-lg text-[10px] font-black">رد</button>
+              <button x-show="isAdmin" @click="openAdvanceModal('صرف', h)" class="flex-1 py-1.5 bg-white text-amber-700 rounded-lg text-[10px] font-black">زيادة</button>
+            </div>
+          </div>
+        </template>
+        <p x-show="!holders.length" class="text-center text-slate-400 text-xs font-bold">لا توجد سلف مسجلة</p>
+      </div>
+
+      <!-- آخر حركات النقدية -->
+      <div class="bg-white rounded-3xl shadow-sm">
+        <p class="p-4 font-black text-sm border-b"><i class="fa-solid fa-clock-rotate-left ml-1 text-amber-600"></i> آخر التحويلات والسلف</p>
+        <template x-for="r in recentCashMoves" :key="r.ID">
+          <div class="px-4 py-3 border-b last:border-0 flex justify-between items-center">
+            <div>
+              <p class="font-black text-sm" x-text="r.title"></p>
+              <p class="text-[10px] text-slate-400 font-bold" x-text="fmtDate(r.Date, true) + ' - ' + r.User + (r.Notes ? ' - ' + r.Notes : '')"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-black tabular-nums" x-text="fmt(r.Amount)"></span>
+              <button x-show="isAdmin" @click="confirmDelete(r.del, r.ID, 'حذف هذه الحركة؟')" class="text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+        <p x-show="!recentCashMoves.length" class="p-4 text-center text-slate-400 text-xs font-bold">لا توجد حركات</p>
+      </div>
     </div>
 
     <!-- ===================== العملاء والموردين ===================== -->
@@ -313,9 +491,9 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <input type="text" x-model="partySearch" placeholder="بحث بالاسم أو الهاتف..." class="inp text-sm flex-1">
         <button @click="openPartyModal()" class="px-4 bg-amber-600 text-white rounded-2xl font-black text-sm whitespace-nowrap"><i class="fa-solid fa-user-plus ml-1"></i> إضافة</button>
       </div>
-      <div class="flex gap-2">
+      <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
         <template x-for="f in [{v:'all',n:'الكل'},{v:'مورد',n:'موردين'},{v:'عميل',n:'عملاء'},{v:'debt',n:'عليهم رصيد'},{v:'credit',n:'لهم رصيد'}]">
-          <button @click="partyFilter = f.v" :class="partyFilter === f.v ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="flex-1 p-2 rounded-xl text-[10px] font-black shadow-sm" x-text="f.n"></button>
+          <button @click="partyFilter = f.v" :class="partyFilter === f.v ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip flex-1 shadow-sm" x-text="f.n"></button>
         </template>
       </div>
       <div class="grid grid-cols-2 gap-3">
@@ -342,7 +520,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
               </div>
             </div>
             <div class="flex gap-2 mt-3">
-              <button @click="openStatement(p.Name)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-file-lines ml-1"></i> كشف حساب</button>
+              <button @click="openLedger('party', p.Name)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-file-lines ml-1"></i> كشف حساب</button>
               <button @click="openPaymentModal(p.balance < 0 ? 'صرف' : 'قبض', p.Name, Math.abs(p.balance))" class="flex-1 py-2 bg-amber-50 text-amber-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-money-bill-transfer ml-1"></i> سداد</button>
               <button x-show="p.ID" @click="openPartyModal(p)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px]"><i class="fa-solid fa-pen"></i></button>
               <button x-show="p.ID && isAdmin" @click="confirmDelete('deleteParty', p.ID, 'حذف ' + p.Name + ' من القائمة؟ (لن تُحذف حركاته)')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px]"><i class="fa-solid fa-trash"></i></button>
@@ -366,11 +544,19 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <p x-show="apiForm.status" class="text-xs font-black" :class="apiForm.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="apiForm.status"></p>
       </div>
 
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <p class="font-black"><i class="fa-solid fa-location-dot ml-1 text-amber-600"></i> المخزن الافتراضي لهذا الجهاز</p>
+        <p class="text-[11px] font-bold text-slate-400">يُختار تلقائياً في عمليات الشراء والبيع والمصروفات من هذا الجهاز.</p>
+        <select x-model="defaultWh" @change="storageSet('scrap_default_wh', defaultWh)" class="inp text-sm">
+          <option value="">المخزن الرئيسي</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+
       <div x-show="isAdmin" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
-        <p class="font-black"><i class="fa-solid fa-store ml-1 text-amber-600"></i> بيانات المخزن</p>
-        <div><label class="lbl">اسم المخزن (يظهر في الفواتير)</label><input type="text" x-model="settingsForm.Shop_Name" class="inp text-sm"></div>
+        <p class="font-black"><i class="fa-solid fa-store ml-1 text-amber-600"></i> بيانات الشركة</p>
+        <div><label class="lbl">الاسم (يظهر في الفواتير)</label><input type="text" x-model="settingsForm.Shop_Name" class="inp text-sm"></div>
         <div><label class="lbl">رقم الهاتف</label><input type="text" x-model="settingsForm.Shop_Phone" class="inp text-sm"></div>
-        <div><label class="lbl">رصيد الخزنة الافتتاحي</label><input type="number" x-model="settingsForm.Opening_Cash" class="inp text-sm"></div>
         <button @click="saveShopSettings()" class="w-full py-3 bg-amber-600 text-white rounded-2xl font-black text-sm">حفظ البيانات</button>
       </div>
 
@@ -400,7 +586,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   </main>
 
   <!-- شريط التنقل -->
-  <nav class="fixed bottom-0 inset-x-0 max-w-4xl mx-auto bg-white/95 backdrop-blur-md border-t z-50 py-3 flex justify-around px-2 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
+  <nav class="fixed bottom-0 inset-x-0 max-w-4xl mx-auto bg-white/95 backdrop-blur-md border-t z-50 py-3 flex justify-around px-1 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
     <template x-for="t in tabs" :key="t.id">
       <button @click="currentTab = t.id" :class="currentTab === t.id ? 'text-amber-600 -translate-y-1' : 'text-slate-400'" class="flex flex-col items-center flex-1 transition-all transform">
         <i :class="t.icon" class="text-lg mb-1"></i>
@@ -411,36 +597,45 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 </div>
 </template>
 
+<!-- قوائم مشتركة -->
+<datalist id="partiesList"><template x-for="p in data.Parties" :key="p.ID"><option :value="p.Name"></option></template></datalist>
+<datalist id="holdersList"><template x-for="h in holderSuggestions" :key="h"><option :value="h"></option></template></datalist>
+
 <!-- ===================== نافذة الحركة (شراء/بيع) ===================== -->
 <div x-show="txModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-  <div @click.outside="txModal.show = false" class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
     <div class="flex justify-between items-center mb-4">
       <h3 class="font-black text-xl" :class="txForm.Type === 'شراء' ? 'text-emerald-700' : 'text-blue-700'" x-text="txForm.Type === 'شراء' ? 'شراء / توريد خردة' : 'بيع خردة'"></h3>
       <button @click="txModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-3">
       <div class="flex gap-2">
-        <button @click="txForm.Type = 'شراء'; onMaterialChange()" :class="txForm.Type === 'شراء' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">شراء</button>
-        <button @click="txForm.Type = 'بيع'; onMaterialChange()" :class="txForm.Type === 'بيع' ? 'bg-blue-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">بيع</button>
+        <button @click="setTxType('شراء')" :class="txForm.Type === 'شراء' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">شراء</button>
+        <button @click="setTxType('بيع')" :class="txForm.Type === 'بيع' ? 'bg-blue-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">بيع</button>
       </div>
-      <div>
-        <label class="lbl" x-text="txForm.Type === 'شراء' ? 'المورد' : 'العميل'"></label>
-        <input type="text" x-model="txForm.Party" list="partiesList" :placeholder="txForm.Type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي'" class="inp">
-        <datalist id="partiesList"><template x-for="p in data.Parties" :key="p.ID"><option :value="p.Name"></option></template></datalist>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="lbl">المخزن</label>
+          <select x-model="txForm.Warehouse_ID" @change="onTxWarehouseChange()" class="inp">
+            <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" x-text="txForm.Type === 'شراء' ? 'المورد' : 'العميل'"></label>
+          <input type="text" x-model="txForm.Party" list="partiesList" :placeholder="txForm.Type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي'" class="inp">
+        </div>
       </div>
       <div>
         <label class="lbl">الصنف</label>
         <select x-model="txForm.Material_ID" @change="onMaterialChange()" class="inp">
           <option value="">-- اختر الصنف --</option>
-          <template x-for="m in materials" :key="m.ID"><option :value="m.ID" x-text="m.Name + ' (متاح: ' + fmt(m.Stock) + ' ' + m.Unit + ')'"></option></template>
+          <template x-for="m in materials" :key="m.ID"><option :value="m.ID" x-text="m.Name + ' (متاح: ' + fmt(stockIn(m.ID, txForm.Warehouse_ID)) + ' ' + m.Unit + ')'"></option></template>
         </select>
       </div>
-      <div class="flex items-center gap-2 text-xs font-black">
-        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" x-model="txForm.useScale" class="w-4 h-4 accent-amber-600"> وزن بالميزان (قائم - فارغ)</label>
-      </div>
+      <label class="flex items-center gap-2 cursor-pointer text-xs font-black"><input type="checkbox" x-model="txForm.useScale" class="w-4 h-4 accent-amber-600"> وزن بالميزان (قائم - فارغ)</label>
       <div x-show="txForm.useScale" class="grid grid-cols-2 gap-2">
         <div><label class="lbl">الوزن القائم</label><input type="number" step="any" x-model="txForm.Gross" class="inp"></div>
-        <div><label class="lbl">وزن الفارغ (العربية/الشكارة)</label><input type="number" step="any" x-model="txForm.Tare" class="inp"></div>
+        <div><label class="lbl">وزن الفارغ</label><input type="number" step="any" x-model="txForm.Tare" class="inp"></div>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
@@ -453,34 +648,109 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <span class="font-black text-sm">الإجمالي</span>
         <span class="font-black text-2xl tabular-nums" x-text="fmt(txTotal) + ' ج'"></span>
       </div>
-      <p x-show="txForm.Type === 'بيع' && selectedMaterial && txQty > num(selectedMaterial.Stock)" class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation"></i> الكمية أكبر من المتاح في المخزن</p>
+      <p x-show="txForm.Type === 'بيع' && selectedMaterial && txQty > stockIn(txForm.Material_ID, txForm.Warehouse_ID)" class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation"></i> الكمية أكبر من المتاح في هذا المخزن</p>
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="lbl">المدفوع (اتركه فارغاً = كامل المبلغ)</label><input type="number" step="any" x-model="txForm.Paid" :placeholder="fmt(txTotal)" class="inp"></div>
-        <div><label class="lbl">التاريخ</label><input type="date" x-model="txForm.Date" class="inp"></div>
+        <div><label class="lbl">المدفوع (فارغ = كامل المبلغ)</label><input type="number" step="any" x-model="txForm.Paid" :placeholder="fmt(txTotal)" class="inp"></div>
+        <div>
+          <label class="lbl" x-text="txForm.Type === 'شراء' ? 'الدفع من' : 'الاستلام في'"></label>
+          <select x-model="txForm.Source" class="inp">
+            <template x-for="o in moneyOptions(txForm.Type === 'شراء')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template>
+          </select>
+        </div>
       </div>
       <p x-show="txForm.Paid !== '' && txTotal - num(txForm.Paid) > 0" class="text-xs font-black text-amber-700" x-text="'المتبقي آجل: ' + fmt(txTotal - num(txForm.Paid)) + ' ج'"></p>
-      <div><label class="lbl">ملاحظات</label><input type="text" x-model="txForm.Notes" placeholder="رقم العربية، نوع الخردة..." class="inp"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="txForm.Date" class="inp"></div>
+        <div><label class="lbl">ملاحظات</label><input type="text" x-model="txForm.Notes" placeholder="رقم العربية..." class="inp"></div>
+      </div>
       <button @click="saveTx()" class="w-full py-4 text-white rounded-2xl font-black text-lg" :class="txForm.Type === 'شراء' ? 'bg-emerald-600' : 'bg-blue-600'">حفظ الحركة</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة نقل / هالك / جرد ===================== -->
+<div x-show="moveModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-black text-xl" x-text="moveForm.Type === 'نقل' ? 'نقل بين المخازن' : (moveForm.Type === 'هالك' ? 'تسجيل هالك' : 'جرد وتسوية رصيد')"></h3>
+      <button @click="moveModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button @click="moveForm.Type = 'نقل'" :class="moveForm.Type === 'نقل' ? 'bg-violet-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">نقل</button>
+        <button @click="moveForm.Type = 'هالك'" :class="moveForm.Type === 'هالك' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">هالك</button>
+        <button x-show="isAdmin" @click="moveForm.Type = 'جرد'" :class="moveForm.Type === 'جرد' ? 'bg-slate-800 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">جرد</button>
+      </div>
+      <div>
+        <label class="lbl">الصنف</label>
+        <select x-model="moveForm.Material_ID" class="inp">
+          <option value="">-- اختر الصنف --</option>
+          <template x-for="m in materials" :key="m.ID"><option :value="m.ID" x-text="m.Name"></option></template>
+        </select>
+      </div>
+      <div class="grid gap-2" :class="moveForm.Type === 'نقل' ? 'grid-cols-2' : 'grid-cols-1'">
+        <div>
+          <label class="lbl" x-text="moveForm.Type === 'نقل' ? 'من مخزن' : 'المخزن'"></label>
+          <select x-model="moveForm.From_Warehouse" class="inp">
+            <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
+        </div>
+        <div x-show="moveForm.Type === 'نقل'">
+          <label class="lbl">إلى مخزن</label>
+          <select x-model="moveForm.To_Warehouse" class="inp">
+            <option value="">-- اختر --</option>
+            <template x-for="w in warehouses.filter(x => x.ID !== moveForm.From_Warehouse)" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
+        </div>
+      </div>
+      <p x-show="moveForm.Material_ID" class="text-xs font-black text-slate-500" x-text="'الرصيد الدفتري في ' + whName(moveForm.From_Warehouse) + ': ' + fmt(moveAvailable) + ' ' + unitOf(moveForm.Material_ID)"></p>
+
+      <template x-if="moveForm.Type === 'نقل'">
+        <div class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">الكمية المرسلة</label><input type="number" step="any" x-model="moveForm.Qty_Sent" class="inp"></div>
+            <div><label class="lbl">الكمية المستلمة (فارغ = نفس المرسل)</label><input type="number" step="any" x-model="moveForm.Qty_Received" :placeholder="moveForm.Qty_Sent" class="inp"></div>
+          </div>
+          <p x-show="moveWaste > 0" class="p-3 bg-rose-50 rounded-xl text-xs font-black text-rose-700" x-text="'هالك النقل: ' + fmt(moveWaste) + ' ' + unitOf(moveForm.Material_ID) + (isAdmin ? ' (قيمته ' + fmt(moveWaste * matAvg(moveForm.Material_ID)) + ' ج)' : '')"></p>
+        </div>
+      </template>
+      <template x-if="moveForm.Type === 'هالك'">
+        <div><label class="lbl">كمية الهالك</label><input type="number" step="any" x-model="moveForm.Waste_Qty" class="inp"></div>
+      </template>
+      <template x-if="moveForm.Type === 'جرد'">
+        <div class="space-y-2">
+          <div><label class="lbl">الرصيد الفعلي بعد الوزن</label><input type="number" step="any" x-model="moveForm.Actual_Qty" class="inp"></div>
+          <p x-show="moveForm.Actual_Qty !== ''" class="p-3 rounded-xl text-xs font-black" :class="moveAvailable - num(moveForm.Actual_Qty) > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'"
+             x-text="(moveAvailable - num(moveForm.Actual_Qty) > 0 ? 'عجز: ' : 'زيادة: ') + fmt(Math.abs(moveAvailable - num(moveForm.Actual_Qty)))"></p>
+        </div>
+      </template>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="moveForm.Date" class="inp"></div>
+        <div><label class="lbl" x-text="moveForm.Type === 'نقل' ? 'ملاحظات (رقم العربية...)' : 'السبب'"></label><input type="text" x-model="moveForm.Notes" class="inp"></div>
+      </div>
+      <button @click="saveMove()" class="w-full py-4 text-white rounded-2xl font-black text-lg" :class="moveForm.Type === 'نقل' ? 'bg-violet-600' : (moveForm.Type === 'هالك' ? 'bg-rose-600' : 'bg-slate-800')">حفظ</button>
     </div>
   </div>
 </div>
 
 <!-- ===================== نافذة الصنف ===================== -->
 <div x-show="matModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-  <div @click.outside="matModal.show = false" class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto">
     <h3 class="font-black text-xl mb-4" x-text="matForm.ID ? 'تعديل صنف' : 'صنف جديد'"></h3>
     <div class="space-y-3">
       <div><label class="lbl">اسم الصنف</label><input type="text" x-model="matForm.Name" placeholder="نحاس أحمر، حديد تقيل، ألومنيوم..." class="inp"></div>
-      <div>
-        <label class="lbl">وحدة القياس</label>
-        <select x-model="matForm.Unit" class="inp"><option>كجم</option><option>طن</option><option>قطعة</option></select>
-      </div>
+      <div><label class="lbl">وحدة القياس</label><select x-model="matForm.Unit" class="inp"><option>كجم</option><option>طن</option><option>قطعة</option></select></div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="lbl">سعر الشراء</label><input type="number" step="any" x-model="matForm.Buy_Price" class="inp"></div>
         <div><label class="lbl">سعر البيع</label><input type="number" step="any" x-model="matForm.Sell_Price" class="inp"></div>
-        <div><label class="lbl" x-text="matForm.ID ? 'الرصيد الحالي (جرد)' : 'رصيد افتتاحي'"></label><input type="number" step="any" x-model="matForm.Stock" class="inp"></div>
         <div><label class="lbl">الحد الأدنى</label><input type="number" step="any" x-model="matForm.Min_Stock" class="inp"></div>
+        <div x-show="!matForm.ID"><label class="lbl">رصيد افتتاحي</label><input type="number" step="any" x-model="matForm.Stock" class="inp"></div>
       </div>
+      <div x-show="!matForm.ID && num(matForm.Stock) !== 0">
+        <label class="lbl">مخزن الرصيد الافتتاحي</label>
+        <select x-model="matForm.Warehouse_ID" class="inp"><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+      </div>
+      <p x-show="matForm.ID" class="text-[11px] font-bold text-slate-400">لتعديل الرصيد استخدم "جرد" من تبويب المخزن.</p>
       <div><label class="lbl">ملاحظات</label><input type="text" x-model="matForm.Notes" class="inp"></div>
       <div class="flex gap-2">
         <button @click="matModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
@@ -490,18 +760,128 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   </div>
 </div>
 
+<!-- ===================== نافذة المخزن ===================== -->
+<div x-show="whModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4" x-text="whForm.ID ? 'تعديل مخزن' : 'مخزن جديد'"></h3>
+    <div class="space-y-3">
+      <div><label class="lbl">اسم المخزن</label><input type="text" x-model="whForm.Name" placeholder="مخزن الطريق الدائري..." class="inp"></div>
+      <div><label class="lbl">المكان / العنوان</label><input type="text" x-model="whForm.Location" class="inp"></div>
+      <template x-if="!whForm.ID">
+        <div class="space-y-2">
+          <label class="flex items-center gap-2 text-xs font-black cursor-pointer"><input type="checkbox" x-model="whForm.createCashbox" class="w-4 h-4 accent-amber-600"> إنشاء خزنة خاصة بهذا المخزن</label>
+          <div x-show="whForm.createCashbox"><label class="lbl">رصيد افتتاحي للخزنة</label><input type="number" step="any" x-model="whForm.Opening_Balance" class="inp"></div>
+        </div>
+      </template>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="whForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="whModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveWarehouse()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة الخزنة ===================== -->
+<div x-show="cbModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4" x-text="cbForm.ID ? 'تعديل خزنة' : 'خزنة جديدة'"></h3>
+    <div class="space-y-3">
+      <div><label class="lbl">اسم الخزنة</label><input type="text" x-model="cbForm.Name" class="inp"></div>
+      <div x-show="!cbForm.isGeneral">
+        <label class="lbl">تابعة لمخزن</label>
+        <select x-model="cbForm.Warehouse_ID" class="inp">
+          <option value="">خزنة مستقلة</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+      <div><label class="lbl">الرصيد الافتتاحي</label><input type="number" step="any" x-model="cbForm.Opening_Balance" class="inp"></div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="cbForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="cbModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveCashbox()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة تحويل نقدية ===================== -->
+<div x-show="ctModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4">تحويل بين الخزائن</h3>
+    <div class="space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="lbl">من خزنة</label>
+          <select x-model="ctForm.From_Cashbox" class="inp text-sm"><template x-for="c in cashboxes" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template></select>
+        </div>
+        <div>
+          <label class="lbl">إلى خزنة</label>
+          <select x-model="ctForm.To_Cashbox" class="inp text-sm">
+            <option value="">-- اختر --</option>
+            <template x-for="c in cashboxes.filter(x => x.ID !== ctForm.From_Cashbox)" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template>
+          </select>
+        </div>
+      </div>
+      <p x-show="isAdmin && ctForm.From_Cashbox" class="text-[11px] font-black text-slate-500" x-text="'رصيد الخزنة المحوِّلة: ' + fmt(cashboxBalance(ctForm.From_Cashbox))"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="ctForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="ctForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="ctForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="ctModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveCashTransfer()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">تحويل</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة السلفة ===================== -->
+<div x-show="advModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-1" x-text="advForm.Type === 'صرف' ? 'صرف سلفة (عهدة)' : 'رد سلفة'"></h3>
+    <p class="text-[11px] font-bold text-slate-400 mb-4" x-text="advForm.Type === 'صرف' ? 'المبلغ يخرج من الخزنة ويصبح التزاماً على المستلم' : 'المحاسب يرجع المتبقي من السلفة للخزنة'"></p>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button x-show="isAdmin" @click="advForm.Type = 'صرف'" :class="advForm.Type === 'صرف' ? 'bg-amber-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">صرف</button>
+        <button @click="advForm.Type = 'رد'" :class="advForm.Type === 'رد' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">رد</button>
+      </div>
+      <div><label class="lbl">المحاسب / المستلم</label><input type="text" x-model="advForm.Holder" list="holdersList" class="inp"></div>
+      <p x-show="advForm.Holder" class="text-[11px] font-black text-slate-500" x-text="'الرصيد الحالي: ' + holderText(holderBalance(advForm.Holder))"></p>
+      <div>
+        <label class="lbl" x-text="advForm.Type === 'صرف' ? 'من خزنة' : 'إلى خزنة'"></label>
+        <select x-model="advForm.Cashbox_ID" class="inp"><template x-for="c in cashboxes" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template></select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="advForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="advForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">الغرض / ملاحظات</label><input type="text" x-model="advForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="advModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveAdvance()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== نافذة السند ===================== -->
 <div x-show="payModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-  <div @click.outside="payModal.show = false" class="bg-white w-full max-w-md rounded-[2rem] p-6">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
     <h3 class="font-black text-xl mb-1" x-text="payForm.Type === 'قبض' ? 'سند قبض (استلام نقدية)' : 'سند صرف (دفع نقدية)'"></h3>
     <p class="text-[11px] font-bold text-slate-400 mb-4" x-text="payForm.Type === 'قبض' ? 'استلام مبلغ من عميل/مورد' : 'دفع مبلغ لمورد/عميل'"></p>
     <div class="space-y-3">
       <div class="flex gap-2">
-        <button @click="payForm.Type = 'قبض'" :class="payForm.Type === 'قبض' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">قبض</button>
-        <button @click="payForm.Type = 'صرف'" :class="payForm.Type === 'صرف' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">صرف</button>
+        <button @click="setPayType('قبض')" :class="payForm.Type === 'قبض' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">قبض</button>
+        <button @click="setPayType('صرف')" :class="payForm.Type === 'صرف' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">صرف</button>
       </div>
       <div><label class="lbl">الاسم</label><input type="text" x-model="payForm.Party" list="partiesList" class="inp"></div>
       <p x-show="payForm.Party" class="text-[11px] font-black text-slate-500" x-text="'الرصيد الحالي: ' + balanceText(partyBalance(payForm.Party))"></p>
+      <div>
+        <label class="lbl" x-text="payForm.Type === 'قبض' ? 'الاستلام في' : 'الدفع من'"></label>
+        <select x-model="payForm.Source" class="inp"><template x-for="o in moneyOptions(payForm.Type === 'صرف')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="payForm.Amount" class="inp"></div>
         <div><label class="lbl">التاريخ</label><input type="date" x-model="payForm.Date" class="inp"></div>
@@ -517,13 +897,25 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
 <!-- ===================== نافذة المصروف ===================== -->
 <div x-show="expModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-  <div @click.outside="expModal.show = false" class="bg-white w-full max-w-md rounded-[2rem] p-6">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
     <h3 class="font-black text-xl mb-4">تسجيل مصروف</h3>
     <div class="space-y-3">
       <div>
         <label class="lbl">البيان</label>
         <input type="text" x-model="expForm.Description" list="expList" placeholder="نقل، عمالة، كهرباء..." class="inp">
         <datalist id="expList"><template x-for="d in expenseNames" :key="d"><option :value="d"></option></template></datalist>
+      </div>
+      <div>
+        <label class="lbl">الدفع من</label>
+        <select x-model="expForm.Source" class="inp"><template x-for="o in moneyOptions(true)" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+        <p x-show="expForm.Source.startsWith('ADV:')" class="text-[10px] font-black text-amber-700 mt-1">سيُخصم من سلفة المحاسب (تسوية للالتزام) ولن يؤثر على الخزائن</p>
+      </div>
+      <div x-show="expForm.Source.startsWith('ADV:')">
+        <label class="lbl">يُحمّل على مخزن</label>
+        <select x-model="expForm.Warehouse_ID" class="inp">
+          <option value="">عام (غير مرتبط بمخزن)</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="expForm.Amount" class="inp"></div>
@@ -540,7 +932,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
 <!-- ===================== نافذة العميل/المورد ===================== -->
 <div x-show="partyModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-  <div @click.outside="partyModal.show = false" class="bg-white w-full max-w-md rounded-[2rem] p-6">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
     <h3 class="font-black text-xl mb-4" x-text="partyForm.ID ? 'تعديل البيانات' : 'إضافة عميل / مورد'"></h3>
     <div class="space-y-3">
       <div><label class="lbl">الاسم</label><input type="text" x-model="partyForm.Name" class="inp"></div>
@@ -555,35 +947,35 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   </div>
 </div>
 
-<!-- ===================== كشف الحساب ===================== -->
-<div x-show="statement.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+<!-- ===================== كشف الحساب (عميل / خزنة / سلفة) ===================== -->
+<div x-show="ledger.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
   <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] flex flex-col">
     <div class="flex justify-between items-center mb-3">
       <div>
-        <h3 class="font-black text-xl" x-text="'كشف حساب: ' + statement.name"></h3>
-        <p class="text-xs font-black" :class="partyBalance(statement.name) >= 0 ? 'text-emerald-600' : 'text-rose-600'" x-text="'الرصيد: ' + balanceText(partyBalance(statement.name))"></p>
+        <h3 class="font-black text-xl" x-text="ledgerTitle"></h3>
+        <p class="text-xs font-black text-amber-700" x-text="'الرصيد: ' + ledgerBalanceText(ledgerFinal)"></p>
       </div>
       <div class="flex gap-2">
-        <button @click="printStatement()" class="p-2 bg-slate-100 rounded-xl text-slate-600"><i class="fa-solid fa-print"></i></button>
-        <button @click="statement.show = false" class="p-2 text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+        <button @click="printLedger()" class="p-2 bg-slate-100 rounded-xl text-slate-600"><i class="fa-solid fa-print"></i></button>
+        <button @click="ledger.show = false" class="p-2 text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
       </div>
     </div>
     <div class="overflow-auto custom-scrollbar flex-1">
       <table class="w-full text-xs">
         <thead class="bg-slate-50 text-slate-500 sticky top-0">
-          <tr><th class="p-2 text-right">التاريخ</th><th class="p-2 text-right">البيان</th><th class="p-2">عليه</th><th class="p-2">له</th><th class="p-2">الرصيد</th></tr>
+          <tr><th class="p-2 text-right">التاريخ</th><th class="p-2 text-right">البيان</th><th class="p-2" x-text="ledgerCols[0]"></th><th class="p-2" x-text="ledgerCols[1]"></th><th class="p-2">الرصيد</th></tr>
         </thead>
         <tbody>
-          <template x-for="(r, i) in statementRows" :key="i">
+          <template x-for="(r, i) in ledgerRows" :key="i">
             <tr class="border-t font-bold">
               <td class="p-2 whitespace-nowrap" x-text="fmtDate(r.date)"></td>
               <td class="p-2" x-text="r.desc"></td>
-              <td class="p-2 text-center text-emerald-600" x-text="r.debit ? fmt(r.debit) : ''"></td>
-              <td class="p-2 text-center text-rose-600" x-text="r.credit ? fmt(r.credit) : ''"></td>
-              <td class="p-2 text-center tabular-nums" x-text="balanceText(r.balance)"></td>
+              <td class="p-2 text-center text-emerald-600" x-text="r.a ? fmt(r.a) : ''"></td>
+              <td class="p-2 text-center text-rose-600" x-text="r.b ? fmt(r.b) : ''"></td>
+              <td class="p-2 text-center tabular-nums whitespace-nowrap" x-text="ledgerBalanceText(r.balance)"></td>
             </tr>
           </template>
-          <tr x-show="!statementRows.length"><td colspan="5" class="p-4 text-center text-slate-400">لا توجد حركات</td></tr>
+          <tr x-show="!ledgerRows.length"><td colspan="5" class="p-4 text-center text-slate-400">لا توجد حركات</td></tr>
         </tbody>
       </table>
     </div>
@@ -600,7 +992,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
     <div class="flex gap-2">
       <button @click="apiModal = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black text-sm">إغلاق</button>
       <button @click="testApi()" class="flex-1 py-3 bg-slate-700 text-white rounded-2xl font-black text-sm">اختبار</button>
-      <button @click="saveApiUrl(); apiModal = false" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black text-sm">حفظ</button>
+      <button @click="saveApiUrl() && (apiModal = false)" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black text-sm">حفظ</button>
     </div>
   </div>
 </div>
@@ -620,6 +1012,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 <script>
 const API_URL_KEY = 'scrap_api_url';
 const SESSION_KEY = 'scrap_session';
+const EMPTY_DATA = () => ({ Warehouses: [], Cashboxes: [], Materials: [], Stock: [], Transactions: [], StockMoves: [], Payments: [], Expenses: [], Advances: [], CashTransfers: [], Parties: [], Settings: [], Users: [] });
 
 function scrapApp() {
   return {
@@ -628,31 +1021,38 @@ function scrapApp() {
     user: { username: '', role: '' },
     token: '',
     apiUrl: '',
+    defaultWh: '',
     currentTab: 'home',
     tabs: [
       { id: 'home', name: 'الرئيسية', icon: 'fa-solid fa-house' },
       { id: 'moves', name: 'الحركات', icon: 'fa-solid fa-right-left' },
-      { id: 'stock', name: 'المخزن', icon: 'fa-solid fa-warehouse' },
+      { id: 'stock', name: 'المخازن', icon: 'fa-solid fa-warehouse' },
+      { id: 'cash', name: 'الخزائن', icon: 'fa-solid fa-vault' },
       { id: 'parties', name: 'الحسابات', icon: 'fa-solid fa-address-book' },
       { id: 'settings', name: 'الإعدادات', icon: 'fa-solid fa-gear' }
     ],
-    data: { Materials: [], Transactions: [], Payments: [], Expenses: [], Parties: [], Settings: [], Users: [] },
+    data: EMPTY_DATA(),
     loginForm: { username: '', password: '' },
-    filter: { from: '', to: '' },
+    filter: { from: '', to: '', wh: '' },
     toast: { show: false, message: '', type: 'ok', timer: null },
     confirmBox: { show: false, message: '', fn: null },
 
-    txSearch: '', txFilter: 'all', matSearch: '', partySearch: '', partyFilter: 'all',
+    txSearch: '', txFilter: 'all', matSearch: '', partySearch: '', partyFilter: 'all', stockWh: '',
 
     apiModal: false,
     apiForm: { url: '', status: '', ok: false },
-    txModal: { show: false }, txForm: {},
+    txModal: { show: false }, txForm: { Source: '' },
+    moveModal: { show: false }, moveForm: {},
     matModal: { show: false }, matForm: {},
-    payModal: { show: false }, payForm: {},
-    expModal: { show: false }, expForm: {},
+    whModal: { show: false }, whForm: {},
+    cbModal: { show: false }, cbForm: {},
+    ctModal: { show: false }, ctForm: {},
+    advModal: { show: false }, advForm: {},
+    payModal: { show: false }, payForm: { Source: '' },
+    expModal: { show: false }, expForm: { Source: '' },
     partyModal: { show: false }, partyForm: {},
-    statement: { show: false, name: '' },
-    settingsForm: { Shop_Name: '', Shop_Phone: '', Opening_Cash: 0 },
+    ledger: { show: false, kind: '', key: '' },
+    settingsForm: { Shop_Name: '', Shop_Phone: '' },
     userForm: { username: '', password: '', role: 'worker' },
     pwForm: { oldPassword: '', newPassword: '' },
 
@@ -660,6 +1060,7 @@ function scrapApp() {
     init() {
       this.apiUrl = this.storageGet(API_URL_KEY) || '';
       this.apiForm.url = this.apiUrl;
+      this.defaultWh = this.storageGet('scrap_default_wh') || '';
       this.setMonth();
       const saved = this.storageGet(SESSION_KEY);
       if (saved && this.apiUrl) {
@@ -676,6 +1077,7 @@ function scrapApp() {
 
     /* ---------- أدوات ---------- */
     num(v) { const n = Number(v); return isNaN(n) ? 0 : n; },
+    round(n) { return Math.round(n * 100) / 100; },
     fmt(v) { return this.num(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); },
     today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
     dateKey(v) { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return ''; return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
@@ -689,6 +1091,7 @@ function scrapApp() {
     setToday() { this.filter.from = this.today(); this.filter.to = this.today(); },
     setMonth() { const d = new Date(); this.filter.from = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01'; this.filter.to = this.today(); },
     setAll() { this.filter.from = ''; this.filter.to = ''; },
+    byDateDesc(a, b) { return new Date(b.Date) - new Date(a.Date); },
     notify(message, type = 'ok') {
       clearTimeout(this.toast.timer);
       this.toast.message = message; this.toast.type = type; this.toast.show = true;
@@ -697,6 +1100,7 @@ function scrapApp() {
     confirmAction(message, fn) { this.confirmBox = { show: true, message, fn }; },
     runConfirm() { const fn = this.confirmBox.fn; this.confirmBox.show = false; if (fn) fn(); },
     escape(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+    dateParam(d) { return d === this.today() ? '' : d; },
 
     /* ---------- الاتصال بالسكريبت ---------- */
     async callApi(action, data = {}, url) {
@@ -709,7 +1113,7 @@ function scrapApp() {
           body: JSON.stringify({ action, data, token: this.token })
         });
         const json = await res.json();
-        if (json && json.authError) { this.notify(json.error, 'error'); this.logout(true); }
+        if (json && json.authError) { this.notify(json.error, 'error'); this.logout(); }
         return json;
       } catch (e) {
         return { success: false, error: 'فشل الاتصال بالخادم. تأكد من الرابط والإنترنت.' };
@@ -731,12 +1135,13 @@ function scrapApp() {
     openApiModal() { this.apiForm = { url: this.apiUrl, status: '', ok: false }; this.apiModal = true; },
     saveApiUrl() {
       const u = String(this.apiForm.url || '').trim();
-      if (!this.validUrl(u)) { this.apiForm.status = 'الرابط غير صحيح. يجب أن يكون بالشكل: https://script.google.com/macros/s/.../exec'; this.apiForm.ok = false; return; }
+      if (!this.validUrl(u)) { this.apiForm.status = 'الرابط غير صحيح. يجب أن يكون بالشكل: https://script.google.com/macros/s/.../exec'; this.apiForm.ok = false; return false; }
       const changed = u !== this.apiUrl;
       this.apiUrl = u; this.storageSet(API_URL_KEY, u);
       this.apiForm.status = 'تم حفظ الرابط'; this.apiForm.ok = true;
       this.notify('تم حفظ رابط السكريبت');
-      if (changed && this.isLoggedIn) { this.notify('تم تغيير الرابط، سجّل الدخول مرة أخرى'); this.logout(true); }
+      if (changed && this.isLoggedIn) { this.notify('تم تغيير الرابط، سجّل الدخول مرة أخرى'); this.logout(); }
+      return true;
     },
     async testApi() {
       const u = String(this.apiForm.url || '').trim();
@@ -763,97 +1168,138 @@ function scrapApp() {
         this.notify(res && res.error || 'خطأ في تسجيل الدخول', 'error');
       }
     },
-    logout(silent) {
+    logout() {
       this.storageRemove(SESSION_KEY);
       this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
-      this.data = { Materials: [], Transactions: [], Payments: [], Expenses: [], Parties: [], Settings: [], Users: [] };
+      this.data = EMPTY_DATA();
     },
     async fetchData() {
       this.loading = true;
       const res = await this.callApi('getAllData');
       this.loading = false;
       if (res && res.success) {
-        this.data = res;
-        this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', ''), Opening_Cash: this.setting('Opening_Cash', 0) };
+        this.data = Object.assign(EMPTY_DATA(), res);
+        this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', '') };
+        if (this.defaultWh && !this.whById(this.defaultWh)) this.defaultWh = '';
       } else if (res && !res.authError && res.error !== 'no url') {
         this.notify(res.error || 'تعذر تحميل البيانات', 'error');
       }
     },
 
-    /* ---------- بيانات محسوبة ---------- */
+    /* ---------- مراجع ---------- */
     get isAdmin() { return this.user.role === 'admin'; },
     setting(key, def) { const s = (this.data.Settings || []).find(x => x.Key === key); return s && s.Value !== '' ? s.Value : def; },
     get shopName() { return this.setting('Shop_Name', '') || 'مخزن الخردة'; },
     get materials() { return this.data.Materials || []; },
+    get warehouses() { return this.data.Warehouses || []; },
+    get cashboxes() { return (this.data.Cashboxes || []).slice().sort((a, b) => (b.Is_General === 'نعم') - (a.Is_General === 'نعم')); },
     get transactions() { return this.data.Transactions || []; },
+    get mainWh() { const w = this.warehouses.find(x => x.ID === 'WH-MAIN') || this.warehouses[0]; return w ? w.ID : ''; },
+    get generalCb() { const c = (this.data.Cashboxes || []).find(x => x.Is_General === 'نعم'); return c ? c.ID : ''; },
+    get workWh() { return this.defaultWh || this.mainWh; },
+    whById(id) { return this.warehouses.find(w => String(w.ID) === String(id)); },
+    whName(id) { const w = this.whById(id); return w ? w.Name : (id ? '؟' : '-'); },
+    cbName(id) { const c = (this.data.Cashboxes || []).find(x => String(x.ID) === String(id)); return c ? c.Name : '؟'; },
+    whCashbox(whId) { const w = this.whById(whId); return (w && w.Cashbox_ID) || this.generalCb; },
     materialById(id) { return this.materials.find(m => String(m.ID) === String(id)); },
     unitOf(id) { const m = this.materialById(id); return m ? m.Unit : ''; },
+    matAvg(id) { const m = this.materialById(id); return m ? this.num(m.Avg_Cost || m.Buy_Price) : 0; },
     get selectedMaterial() { return this.materialById(this.txForm.Material_ID); },
+    txWh(t) { return t.Warehouse_ID || this.mainWh; },
+    moneyCb(r) { return r.Advance_Holder ? '' : (r.Cashbox_ID || this.generalCb); },
+    sourceLabel(r) { return r.Advance_Holder ? 'سلفة ' + r.Advance_Holder : this.cbName(this.moneyCb(r)); },
 
-    get cashBalance() {
-      let cash = this.num(this.setting('Opening_Cash', 0));
-      this.transactions.forEach(t => { cash += t.Type === 'بيع' ? this.num(t.Paid) : -this.num(t.Paid); });
-      (this.data.Payments || []).forEach(p => { cash += p.Type === 'قبض' ? this.num(p.Amount) : -this.num(p.Amount); });
-      (this.data.Expenses || []).forEach(e => { cash -= this.num(e.Amount); });
-      return cash;
+    /* ---------- المخزون ---------- */
+    stockIn(matId, whId) {
+      const r = (this.data.Stock || []).find(s => String(s.Material_ID) === String(matId) && String(s.Warehouse_ID) === String(whId));
+      return r ? this.num(r.Qty) : 0;
     },
-    get stockValue() { return this.materials.reduce((s, m) => s + Math.max(this.num(m.Stock), 0) * this.num(m.Avg_Cost || m.Buy_Price), 0); },
-    get stats() {
-      const s = { buyTotal: 0, buyCount: 0, sellTotal: 0, sellCount: 0, grossProfit: 0, expenses: 0, netProfit: 0 };
-      this.transactions.filter(t => this.inRange(t.Date)).forEach(t => {
-        if (t.Type === 'شراء') { s.buyTotal += this.num(t.Total); s.buyCount++; }
-        else { s.sellTotal += this.num(t.Total); s.sellCount++; s.grossProfit += this.num(t.Total) - this.num(t.Cost_Total); }
-      });
-      s.expenses = this.periodExpenses.reduce((a, e) => a + this.num(e.Amount), 0);
-      s.netProfit = s.grossProfit - s.expenses;
-      return s;
+    stockBreakdown(matId) {
+      return (this.data.Stock || []).filter(s => String(s.Material_ID) === String(matId) && Math.abs(this.num(s.Qty)) > 0.0001).map(s => ({ wh: s.Warehouse_ID, qty: this.num(s.Qty) }));
     },
-    get materialReport() {
-      const map = {};
-      this.transactions.filter(t => this.inRange(t.Date)).forEach(t => {
-        const id = t.Material_ID;
-        if (!map[id]) map[id] = { id, name: t.Material_Name, unit: this.unitOf(id), inQty: 0, outQty: 0, inValue: 0, outValue: 0 };
-        if (t.Type === 'شراء') { map[id].inQty += this.num(t.Qty); map[id].inValue += this.num(t.Total); }
-        else { map[id].outQty += this.num(t.Qty); map[id].outValue += this.num(t.Total); }
-      });
-      return Object.values(map);
-    },
-    get periodExpenses() { return (this.data.Expenses || []).filter(e => this.inRange(e.Date)).slice().reverse(); },
-    get expenseNames() { return [...new Set((this.data.Expenses || []).map(e => e.Description))]; },
-    get filteredTx() {
-      const q = this.txSearch.trim().toLowerCase();
-      return this.transactions.filter(t => {
-        if (this.txFilter !== 'all' && t.Type !== this.txFilter) return false;
-        if (!this.inRange(t.Date)) return false;
-        if (q && !(String(t.Party).toLowerCase().includes(q) || String(t.Material_Name).toLowerCase().includes(q) || String(t.Notes).toLowerCase().includes(q))) return false;
-        return true;
-      }).sort((a, b) => new Date(b.Date) - new Date(a.Date));
-    },
-    get filteredPayments() {
-      const q = this.txSearch.trim().toLowerCase();
-      return (this.data.Payments || []).filter(p => this.inRange(p.Date) && (!q || String(p.Party).toLowerCase().includes(q)))
-        .sort((a, b) => new Date(b.Date) - new Date(a.Date));
+    matQty(m) { return this.stockWh ? this.stockIn(m.ID, this.stockWh) : this.num(m.Stock); },
+    isLow(m) { return this.num(m.Min_Stock) > 0 && this.matQty(m) <= this.num(m.Min_Stock); },
+    stockValue(whId) {
+      return this.materials.reduce((s, m) => s + Math.max(whId ? this.stockIn(m.ID, whId) : this.num(m.Stock), 0) * this.matAvg(m.ID), 0);
     },
     get filteredMaterials() {
       const q = this.matSearch.trim().toLowerCase();
       return this.materials.filter(m => !q || String(m.Name).toLowerCase().includes(q));
     },
 
-    /* الرصيد: موجب = عليه (مستحق لنا) ، سالب = له (مستحق علينا) */
-    partyBalance(name) {
-      name = String(name || '').trim(); if (!name) return 0;
-      let b = 0;
-      this.transactions.forEach(t => {
-        if (String(t.Party).trim() !== name) return;
-        const due = this.num(t.Total) - this.num(t.Paid);
-        b += t.Type === 'بيع' ? due : -due;
-      });
-      (this.data.Payments || []).forEach(p => {
-        if (String(p.Party).trim() !== name) return;
-        b += p.Type === 'قبض' ? -this.num(p.Amount) : this.num(p.Amount);
-      });
-      return Math.round(b * 100) / 100;
+    /* ---------- الخزائن والسلف ---------- */
+    cashboxBalance(id) { const rows = this.cashboxRows(id); return rows.length ? rows[rows.length - 1].balance : 0; },
+    get totalCash() { return (this.data.Cashboxes || []).reduce((s, c) => s + this.cashboxBalance(c.ID), 0); },
+    get holders() {
+      const set = new Set();
+      (this.data.Advances || []).forEach(a => a.Holder && set.add(String(a.Holder).trim()));
+      ['Transactions', 'Payments', 'Expenses'].forEach(k => (this.data[k] || []).forEach(r => r.Advance_Holder && set.add(String(r.Advance_Holder).trim())));
+      return [...set];
     },
+    get holderSuggestions() { return [...new Set([...this.holders, ...(this.data.Users || []).map(u => String(u.Username))])]; },
+    holderBalance(name) { const rows = this.holderRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
+    holderText(b) { if (Math.abs(b) < 0.01) return 'مسوّاة'; return b > 0 ? 'التزام عليه ' + this.fmt(b) : 'له ' + this.fmt(-b) + ' (صرف من جيبه)'; },
+    get totalAdvances() { return this.holders.reduce((s, h) => s + Math.max(this.holderBalance(h), 0), 0); },
+    moneyOptions(allowAdvance) {
+      const opts = this.cashboxes.map(c => ({ v: 'CB:' + c.ID, n: c.Name }));
+      if (allowAdvance) this.holders.forEach(h => opts.push({ v: 'ADV:' + h, n: 'سلفة: ' + h }));
+      return opts;
+    },
+    parseSource(s) {
+      s = String(s || '');
+      if (s.startsWith('ADV:')) return { Cashbox_ID: '', Advance_Holder: s.slice(4) };
+      return { Cashbox_ID: s.startsWith('CB:') ? s.slice(3) : '', Advance_Holder: '' };
+    },
+    get recentCashMoves() {
+      const list = [];
+      (this.data.CashTransfers || []).forEach(t => list.push({ ...t, title: 'تحويل: ' + this.cbName(t.From_Cashbox) + ' ← ' + this.cbName(t.To_Cashbox), del: 'deleteCashTransfer' }));
+      (this.data.Advances || []).forEach(a => list.push({ ...a, title: (a.Type === 'صرف' ? 'صرف سلفة لـ ' : 'رد سلفة من ') + a.Holder + ' (' + this.cbName(a.Cashbox_ID) + ')', del: 'deleteAdvance' }));
+      return list.sort(this.byDateDesc).slice(0, 30);
+    },
+
+    /* ---------- التقارير ---------- */
+    inWh(whId) { return !this.filter.wh || String(whId) === String(this.filter.wh); },
+    get stats() {
+      const s = { buyTotal: 0, buyCount: 0, sellTotal: 0, sellCount: 0, grossProfit: 0, expenses: 0, wasteLoss: 0, netProfit: 0 };
+      this.transactions.filter(t => this.inRange(t.Date) && this.inWh(this.txWh(t))).forEach(t => {
+        if (t.Type === 'شراء') { s.buyTotal += this.num(t.Total); s.buyCount++; }
+        else { s.sellTotal += this.num(t.Total); s.sellCount++; s.grossProfit += this.num(t.Total) - this.num(t.Cost_Total); }
+      });
+      s.expenses = this.periodExpenses.reduce((a, e) => a + this.num(e.Amount), 0);
+      s.wasteLoss = (this.data.StockMoves || []).filter(m => this.inRange(m.Date) && this.inWh(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse)).reduce((a, m) => a + this.num(m.Cost_Value), 0);
+      s.netProfit = s.grossProfit - s.expenses - s.wasteLoss;
+      return s;
+    },
+    get materialReport() {
+      const map = {};
+      const row = (id, name) => map[id] || (map[id] = { id, name, inQty: 0, outQty: 0, wasteQty: 0, inValue: 0, outValue: 0 });
+      this.transactions.filter(t => this.inRange(t.Date) && this.inWh(this.txWh(t))).forEach(t => {
+        const r = row(t.Material_ID, t.Material_Name);
+        if (t.Type === 'شراء') { r.inQty += this.num(t.Qty); r.inValue += this.num(t.Total); }
+        else { r.outQty += this.num(t.Qty); r.outValue += this.num(t.Total); }
+      });
+      (this.data.StockMoves || []).filter(m => this.inRange(m.Date) && this.inWh(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse) && this.num(m.Waste_Qty) !== 0)
+        .forEach(m => { row(m.Material_ID, m.Material_Name).wasteQty += this.num(m.Waste_Qty); });
+      return Object.values(map);
+    },
+    get periodExpenses() { return (this.data.Expenses || []).filter(e => this.inRange(e.Date) && (!this.filter.wh || String(e.Warehouse_ID) === String(this.filter.wh))).sort(this.byDateDesc); },
+    get expenseNames() { return [...new Set((this.data.Expenses || []).map(e => e.Description))]; },
+    matchText(q, ...vals) { return !q || vals.some(v => String(v || '').toLowerCase().includes(q)); },
+    get filteredTx() {
+      const q = this.txSearch.trim().toLowerCase();
+      return this.transactions.filter(t => (this.txFilter === 'all' || t.Type === this.txFilter) && this.inRange(t.Date) && this.inWh(this.txWh(t)) && this.matchText(q, t.Party, t.Material_Name, t.Notes)).sort(this.byDateDesc);
+    },
+    get filteredMoves() {
+      const q = this.txSearch.trim().toLowerCase();
+      return (this.data.StockMoves || []).filter(m => this.inRange(m.Date) && (this.inWh(m.From_Warehouse) || this.inWh(m.To_Warehouse)) && this.matchText(q, m.Material_Name, m.Notes)).sort(this.byDateDesc);
+    },
+    get filteredPayments() {
+      const q = this.txSearch.trim().toLowerCase();
+      return (this.data.Payments || []).filter(p => this.inRange(p.Date) && this.matchText(q, p.Party, p.Notes)).sort(this.byDateDesc);
+    },
+
+    /* ---------- العملاء والموردين ---------- */
+    partyBalance(name) { const rows = this.partyRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
     balanceText(b) { if (Math.abs(b) < 0.01) return 'خالص'; return this.fmt(Math.abs(b)) + (b > 0 ? ' عليه' : ' له'); },
     get allParties() {
       const map = {};
@@ -864,7 +1310,7 @@ function scrapApp() {
     get filteredParties() {
       const q = this.partySearch.trim().toLowerCase();
       return this.allParties.filter(p => {
-        if (q && !(String(p.Name).toLowerCase().includes(q) || String(p.Phone).includes(q))) return false;
+        if (!this.matchText(q, p.Name, p.Phone)) return false;
         if (this.partyFilter === 'debt') return p.balance > 0.001;
         if (this.partyFilter === 'credit') return p.balance < -0.001;
         if (this.partyFilter === 'مورد' || this.partyFilter === 'عميل') return String(p.Kind).includes(this.partyFilter);
@@ -873,30 +1319,91 @@ function scrapApp() {
     },
     get totalReceivable() { return this.allParties.reduce((s, p) => s + (p.balance > 0 ? p.balance : 0), 0); },
     get totalPayable() { return this.allParties.reduce((s, p) => s + (p.balance < 0 ? -p.balance : 0), 0); },
-    get statementRows() {
-      const name = String(this.statement.name).trim();
-      if (!name) return [];
-      const rows = [];
-      this.transactions.filter(t => String(t.Party).trim() === name).forEach(t => {
-        const desc = t.Type + ' ' + t.Material_Name + ' ' + this.fmt(t.Qty) + ' × ' + this.fmt(t.Unit_Price) + ' = ' + this.fmt(t.Total) + ' (مدفوع ' + this.fmt(t.Paid) + ')';
-        const due = this.num(t.Total) - this.num(t.Paid);
-        rows.push({ date: t.Date, desc, debit: t.Type === 'بيع' && due > 0 ? due : 0, credit: t.Type === 'شراء' && due > 0 ? due : 0, signed: t.Type === 'بيع' ? due : -due });
-      });
-      (this.data.Payments || []).filter(p => String(p.Party).trim() === name).forEach(p => {
-        rows.push({ date: p.Date, desc: 'سند ' + p.Type + (p.Notes ? ' - ' + p.Notes : ''), debit: p.Type === 'صرف' ? this.num(p.Amount) : 0, credit: p.Type === 'قبض' ? this.num(p.Amount) : 0, signed: p.Type === 'قبض' ? -this.num(p.Amount) : this.num(p.Amount) });
-      });
-      rows.sort((a, b) => new Date(a.date) - new Date(b.date));
-      let bal = 0;
-      rows.forEach(r => { bal += r.signed; r.balance = Math.round(bal * 100) / 100; });
+
+    /* ---------- كشوف الحساب ---------- */
+    finishRows(rows, opening = 0) {
+      rows.sort((x, y) => new Date(x.date) - new Date(y.date));
+      let bal = opening;
+      rows.forEach(r => { bal += this.num(r.a) - this.num(r.b); r.balance = this.round(bal); });
       return rows;
     },
+    /* عميل/مورد: a = عليه ، b = له */
+    partyRows(name) {
+      name = String(name || '').trim(); if (!name) return [];
+      const rows = [];
+      this.transactions.filter(t => String(t.Party).trim() === name).forEach(t => {
+        const due = this.num(t.Total) - this.num(t.Paid);
+        if (Math.abs(due) < 0.001) return;
+        const desc = t.Type + ' ' + t.Material_Name + ' ' + this.fmt(t.Qty) + ' × ' + this.fmt(t.Unit_Price) + ' = ' + this.fmt(t.Total) + ' (مدفوع ' + this.fmt(t.Paid) + ')';
+        rows.push({ date: t.Date, desc, a: t.Type === 'بيع' ? due : 0, b: t.Type === 'شراء' ? due : 0 });
+      });
+      (this.data.Payments || []).filter(p => String(p.Party).trim() === name).forEach(p => {
+        rows.push({ date: p.Date, desc: 'سند ' + p.Type + (p.Notes ? ' - ' + p.Notes : ''), a: p.Type === 'صرف' ? this.num(p.Amount) : 0, b: p.Type === 'قبض' ? this.num(p.Amount) : 0 });
+      });
+      return this.finishRows(rows);
+    },
+    /* خزنة: a = وارد ، b = منصرف */
+    cashboxRows(id) {
+      const cb = (this.data.Cashboxes || []).find(c => String(c.ID) === String(id));
+      if (!cb) return [];
+      const rows = [];
+      const opening = this.num(cb.Opening_Balance);
+      if (opening) rows.push({ date: '2000-01-01', desc: 'رصيد افتتاحي', a: opening, b: 0 });
+      this.transactions.filter(t => this.moneyCb(t) === id && this.num(t.Paid)).forEach(t => {
+        const desc = t.Type + ' ' + t.Material_Name + ' - ' + t.Party;
+        rows.push({ date: t.Date, desc, a: t.Type === 'بيع' ? this.num(t.Paid) : 0, b: t.Type === 'شراء' ? this.num(t.Paid) : 0 });
+      });
+      (this.data.Payments || []).filter(p => this.moneyCb(p) === id).forEach(p => rows.push({ date: p.Date, desc: 'سند ' + p.Type + ' - ' + p.Party, a: p.Type === 'قبض' ? this.num(p.Amount) : 0, b: p.Type === 'صرف' ? this.num(p.Amount) : 0 }));
+      (this.data.Expenses || []).filter(e => this.moneyCb(e) === id).forEach(e => rows.push({ date: e.Date, desc: 'مصروف: ' + e.Description, a: 0, b: this.num(e.Amount) }));
+      (this.data.Advances || []).filter(a => String(a.Cashbox_ID || this.generalCb) === id).forEach(a => rows.push({ date: a.Date, desc: (a.Type === 'صرف' ? 'صرف سلفة لـ ' : 'رد سلفة من ') + a.Holder, a: a.Type === 'رد' ? this.num(a.Amount) : 0, b: a.Type === 'صرف' ? this.num(a.Amount) : 0 }));
+      (this.data.CashTransfers || []).forEach(t => {
+        if (t.From_Cashbox === id) rows.push({ date: t.Date, desc: 'تحويل إلى ' + this.cbName(t.To_Cashbox), a: 0, b: this.num(t.Amount) });
+        if (t.To_Cashbox === id) rows.push({ date: t.Date, desc: 'تحويل من ' + this.cbName(t.From_Cashbox), a: this.num(t.Amount), b: 0 });
+      });
+      return this.finishRows(rows);
+    },
+    /* سلفة: a = استلم ، b = صرف/رد */
+    holderRows(name) {
+      name = String(name || '').trim(); if (!name) return [];
+      const rows = [];
+      const mine = r => String(r.Advance_Holder || '').trim() === name;
+      (this.data.Advances || []).filter(a => String(a.Holder).trim() === name).forEach(a => rows.push({ date: a.Date, desc: a.Type === 'صرف' ? 'استلام سلفة من ' + this.cbName(a.Cashbox_ID) : 'رد إلى ' + this.cbName(a.Cashbox_ID), a: a.Type === 'صرف' ? this.num(a.Amount) : 0, b: a.Type === 'رد' ? this.num(a.Amount) : 0 }));
+      (this.data.Expenses || []).filter(mine).forEach(e => rows.push({ date: e.Date, desc: 'مصروف: ' + e.Description, a: 0, b: this.num(e.Amount) }));
+      this.transactions.filter(t => mine(t) && this.num(t.Paid)).forEach(t => rows.push({ date: t.Date, desc: 'شراء ' + t.Material_Name + ' - ' + t.Party, a: 0, b: this.num(t.Paid) }));
+      (this.data.Payments || []).filter(mine).forEach(p => rows.push({ date: p.Date, desc: 'دفع لـ ' + p.Party, a: 0, b: this.num(p.Amount) }));
+      return this.finishRows(rows);
+    },
+    openLedger(kind, key) { this.ledger = { show: true, kind, key }; },
+    get ledgerRows() {
+      const { kind, key } = this.ledger;
+      if (!this.ledger.show) return [];
+      return kind === 'party' ? this.partyRows(key) : kind === 'cashbox' ? this.cashboxRows(key) : this.holderRows(key);
+    },
+    get ledgerFinal() { const r = this.ledgerRows; return r.length ? r[r.length - 1].balance : 0; },
+    get ledgerTitle() {
+      const { kind, key } = this.ledger;
+      return kind === 'party' ? 'كشف حساب: ' + key : kind === 'cashbox' ? 'كشف خزنة: ' + this.cbName(key) : 'كشف سلفة: ' + key;
+    },
+    get ledgerCols() { return { party: ['عليه', 'له'], cashbox: ['وارد', 'منصرف'], holder: ['استلم', 'صرف / رد'] }[this.ledger.kind] || ['', '']; },
+    ledgerBalanceText(b) {
+      if (this.ledger.kind === 'party') return this.balanceText(b);
+      if (this.ledger.kind === 'holder') return this.holderText(b);
+      return this.fmt(b);
+    },
 
-    /* ---------- الحركات ---------- */
+    /* ---------- شراء / بيع ---------- */
     openTxModal(type, mat) {
-      this.txForm = { Type: type, Party: '', Material_ID: mat ? mat.ID : '', useScale: false, Gross: '', Tare: '', Qty: '', Unit_Price: '', Paid: '', Date: this.today(), Notes: '' };
+      const wh = this.workWh;
+      this.txForm = { Type: type, Warehouse_ID: wh, Party: '', Material_ID: mat ? mat.ID : '', useScale: false, Gross: '', Tare: '', Qty: '', Unit_Price: '', Paid: '', Source: 'CB:' + this.whCashbox(wh), Date: this.today(), Notes: '' };
       this.onMaterialChange();
       this.txModal.show = true;
     },
+    setTxType(type) {
+      this.txForm.Type = type;
+      if (type === 'بيع' && this.txForm.Source.startsWith('ADV:')) this.txForm.Source = 'CB:' + this.whCashbox(this.txForm.Warehouse_ID);
+      this.onMaterialChange();
+    },
+    onTxWarehouseChange() { if (!this.txForm.Source.startsWith('ADV:')) this.txForm.Source = 'CB:' + this.whCashbox(this.txForm.Warehouse_ID); },
     onMaterialChange() {
       const m = this.selectedMaterial;
       if (m) this.txForm.Unit_Price = this.txForm.Type === 'شراء' ? m.Buy_Price : m.Sell_Price;
@@ -905,53 +1412,115 @@ function scrapApp() {
       if (this.txForm.useScale) return Math.round((this.num(this.txForm.Gross) - this.num(this.txForm.Tare)) * 1000) / 1000;
       return this.num(this.txForm.Qty);
     },
-    get txTotal() { return Math.round(this.txQty * this.num(this.txForm.Unit_Price) * 100) / 100; },
+    get txTotal() { return this.round(this.txQty * this.num(this.txForm.Unit_Price)); },
     async saveTx() {
       if (!this.txForm.Material_ID) return this.notify('اختر الصنف', 'error');
       if (this.txQty <= 0) return this.notify('الكمية يجب أن تكون أكبر من صفر', 'error');
       if (this.txForm.Unit_Price === '' || this.num(this.txForm.Unit_Price) < 0) return this.notify('أدخل سعر الوحدة', 'error');
       const payload = {
-        Type: this.txForm.Type, Party: this.txForm.Party, Material_ID: this.txForm.Material_ID,
+        Type: this.txForm.Type, Warehouse_ID: this.txForm.Warehouse_ID, Party: this.txForm.Party, Material_ID: this.txForm.Material_ID,
         Gross: this.txForm.useScale ? this.txForm.Gross : '', Tare: this.txForm.useScale ? this.txForm.Tare : '',
         Qty: this.txQty, Unit_Price: this.txForm.Unit_Price, Paid: this.txForm.Paid, Notes: this.txForm.Notes,
-        Date: this.txForm.Date === this.today() ? '' : this.txForm.Date
+        Date: this.dateParam(this.txForm.Date), ...this.parseSource(this.txForm.Source)
       };
-      const ok = await this.run('saveTransaction', payload, 'تم حفظ الحركة');
-      if (ok) this.txModal.show = false;
+      if (await this.run('saveTransaction', payload, 'تم حفظ الحركة')) this.txModal.show = false;
     },
     confirmDelete(action, id, message, key = 'id') {
       this.confirmAction(message, () => this.run(action, { [key]: id }, 'تم الحذف'));
     },
 
-    /* ---------- الأصناف ---------- */
+    /* ---------- نقل / هالك / جرد ---------- */
+    openMoveModal(type, mat) {
+      const from = this.stockWh || this.workWh;
+      this.moveForm = { Type: type, Material_ID: mat ? mat.ID : '', From_Warehouse: from, To_Warehouse: '', Qty_Sent: '', Qty_Received: '', Waste_Qty: '', Actual_Qty: '', Date: this.today(), Notes: '' };
+      this.moveModal.show = true;
+    },
+    get moveAvailable() { return this.stockIn(this.moveForm.Material_ID, this.moveForm.From_Warehouse); },
+    get moveWaste() {
+      if (this.moveForm.Qty_Received === '' || this.moveForm.Qty_Received === undefined) return 0;
+      return Math.max(Math.round((this.num(this.moveForm.Qty_Sent) - this.num(this.moveForm.Qty_Received)) * 1000) / 1000, 0);
+    },
+    async saveMove() {
+      const f = this.moveForm;
+      if (!f.Material_ID) return this.notify('اختر الصنف', 'error');
+      if (f.Type === 'نقل' && (!f.To_Warehouse || f.To_Warehouse === f.From_Warehouse)) return this.notify('اختر مخزن الاستلام', 'error');
+      if (f.Type === 'نقل' && this.num(f.Qty_Sent) <= 0) return this.notify('أدخل الكمية المرسلة', 'error');
+      if (f.Type === 'هالك' && this.num(f.Waste_Qty) <= 0) return this.notify('أدخل كمية الهالك', 'error');
+      if (f.Type === 'جرد' && f.Actual_Qty === '') return this.notify('أدخل الرصيد الفعلي', 'error');
+      const payload = { ...f, Date: this.dateParam(f.Date) };
+      if (await this.run('saveStockMove', payload, 'تم الحفظ')) this.moveModal.show = false;
+    },
+
+    /* ---------- الأصناف والمخازن والخزائن ---------- */
     openMaterialModal(m) {
-      this.matForm = m ? { ID: m.ID, Name: m.Name, Unit: m.Unit || 'كجم', Buy_Price: m.Buy_Price, Sell_Price: m.Sell_Price, Stock: m.Stock, Min_Stock: m.Min_Stock, Notes: m.Notes }
-                       : { ID: '', Name: '', Unit: 'كجم', Buy_Price: '', Sell_Price: '', Stock: 0, Min_Stock: 0, Notes: '' };
+      this.matForm = m ? { ID: m.ID, Name: m.Name, Unit: m.Unit || 'كجم', Buy_Price: m.Buy_Price, Sell_Price: m.Sell_Price, Min_Stock: m.Min_Stock, Notes: m.Notes }
+                       : { ID: '', Name: '', Unit: 'كجم', Buy_Price: '', Sell_Price: '', Stock: 0, Warehouse_ID: this.stockWh || this.workWh, Min_Stock: 0, Notes: '' };
       this.matModal.show = true;
     },
     async saveMaterial() {
       if (!this.matForm.Name) return this.notify('أدخل اسم الصنف', 'error');
-      const ok = await this.run('saveMaterial', this.matForm, 'تم حفظ الصنف');
-      if (ok) this.matModal.show = false;
+      if (await this.run('saveMaterial', this.matForm, 'تم حفظ الصنف')) this.matModal.show = false;
+    },
+    openWarehouseModal(w) {
+      this.whForm = w ? { ID: w.ID, Name: w.Name, Location: w.Location, Notes: w.Notes } : { ID: '', Name: '', Location: '', Notes: '', createCashbox: true, Opening_Balance: 0 };
+      this.whModal.show = true;
+    },
+    async saveWarehouse() {
+      if (!this.whForm.Name) return this.notify('أدخل اسم المخزن', 'error');
+      if (await this.run('saveWarehouse', this.whForm, 'تم حفظ المخزن')) this.whModal.show = false;
+    },
+    openCashboxModal(c) {
+      this.cbForm = c ? { ID: c.ID, Name: c.Name, Warehouse_ID: c.Warehouse_ID || '', Opening_Balance: c.Opening_Balance, Notes: c.Notes, isGeneral: c.Is_General === 'نعم' }
+                      : { ID: '', Name: '', Warehouse_ID: '', Opening_Balance: 0, Notes: '', isGeneral: false };
+      this.cbModal.show = true;
+    },
+    async saveCashbox() {
+      if (!this.cbForm.Name) return this.notify('أدخل اسم الخزنة', 'error');
+      if (await this.run('saveCashbox', this.cbForm, 'تم حفظ الخزنة')) this.cbModal.show = false;
+    },
+    openCashTransferModal() {
+      const from = this.whCashbox(this.workWh);
+      this.ctForm = { From_Cashbox: from, To_Cashbox: from === this.generalCb ? '' : this.generalCb, Amount: '', Date: this.today(), Notes: '' };
+      this.ctModal.show = true;
+    },
+    async saveCashTransfer() {
+      if (!this.ctForm.To_Cashbox || this.ctForm.To_Cashbox === this.ctForm.From_Cashbox) return this.notify('اختر خزنتين مختلفتين', 'error');
+      if (this.num(this.ctForm.Amount) <= 0) return this.notify('أدخل المبلغ', 'error');
+      if (await this.run('saveCashTransfer', { ...this.ctForm, Date: this.dateParam(this.ctForm.Date) }, 'تم التحويل')) this.ctModal.show = false;
+    },
+    openAdvanceModal(type, holder = '', amount = '') {
+      this.advForm = { Type: this.isAdmin ? type : 'رد', Holder: holder, Cashbox_ID: this.generalCb, Amount: amount || '', Date: this.today(), Notes: '' };
+      this.advModal.show = true;
+    },
+    async saveAdvance() {
+      if (!this.advForm.Holder) return this.notify('أدخل اسم المحاسب', 'error');
+      if (this.num(this.advForm.Amount) <= 0) return this.notify('أدخل المبلغ', 'error');
+      if (await this.run('saveAdvance', { ...this.advForm, Date: this.dateParam(this.advForm.Date) }, 'تم الحفظ')) this.advModal.show = false;
     },
 
     /* ---------- السندات والمصروفات ---------- */
     openPaymentModal(type, party = '', amount = '') {
-      this.payForm = { Type: type, Party: party, Amount: amount || '', Date: this.today(), Notes: '' };
+      this.payForm = { Type: type, Party: party, Amount: amount || '', Source: 'CB:' + this.whCashbox(this.workWh), Date: this.today(), Notes: '' };
       this.payModal.show = true;
+    },
+    setPayType(type) {
+      this.payForm.Type = type;
+      if (type === 'قبض' && this.payForm.Source.startsWith('ADV:')) this.payForm.Source = 'CB:' + this.whCashbox(this.workWh);
     },
     async savePayment() {
       if (!this.payForm.Party || this.num(this.payForm.Amount) <= 0) return this.notify('أدخل الاسم والمبلغ', 'error');
-      const p = { ...this.payForm, Date: this.payForm.Date === this.today() ? '' : this.payForm.Date };
-      const ok = await this.run('savePayment', p, 'تم حفظ السند');
-      if (ok) this.payModal.show = false;
+      const p = { Type: this.payForm.Type, Party: this.payForm.Party, Amount: this.payForm.Amount, Notes: this.payForm.Notes, Date: this.dateParam(this.payForm.Date), ...this.parseSource(this.payForm.Source) };
+      if (await this.run('savePayment', p, 'تم حفظ السند')) this.payModal.show = false;
     },
-    openExpenseModal() { this.expForm = { Description: '', Amount: '', Date: this.today(), Notes: '' }; this.expModal.show = true; },
+    openExpenseModal(source) {
+      this.expForm = { Description: '', Amount: '', Source: source || ('CB:' + this.whCashbox(this.workWh)), Warehouse_ID: this.defaultWh || '', Date: this.today(), Notes: '' };
+      this.expModal.show = true;
+    },
     async saveExpense() {
       if (!this.expForm.Description || this.num(this.expForm.Amount) <= 0) return this.notify('أدخل البيان والمبلغ', 'error');
-      const p = { ...this.expForm, Date: this.expForm.Date === this.today() ? '' : this.expForm.Date };
-      const ok = await this.run('saveExpense', p, 'تم تسجيل المصروف');
-      if (ok) this.expModal.show = false;
+      const src = this.parseSource(this.expForm.Source);
+      const p = { Description: this.expForm.Description, Amount: this.expForm.Amount, Notes: this.expForm.Notes, Date: this.dateParam(this.expForm.Date), Warehouse_ID: src.Advance_Holder ? this.expForm.Warehouse_ID : '', ...src };
+      if (await this.run('saveExpense', p, 'تم تسجيل المصروف')) this.expModal.show = false;
     },
 
     /* ---------- العملاء والموردين ---------- */
@@ -961,15 +1530,13 @@ function scrapApp() {
     },
     async saveParty() {
       if (!this.partyForm.Name) return this.notify('أدخل الاسم', 'error');
-      const ok = await this.run('saveParty', this.partyForm, 'تم الحفظ');
-      if (ok) this.partyModal.show = false;
+      if (await this.run('saveParty', this.partyForm, 'تم الحفظ')) this.partyModal.show = false;
     },
-    openStatement(name) { this.statement = { show: true, name }; },
 
     /* ---------- الإعدادات ---------- */
     async saveShopSettings() {
       this.loading = true;
-      for (const key of ['Shop_Name', 'Shop_Phone', 'Opening_Cash']) {
+      for (const key of ['Shop_Name', 'Shop_Phone']) {
         const res = await this.callApi('saveSetting', { key, value: this.settingsForm[key] });
         if (!res || !res.success) { this.loading = false; return this.notify(res && res.error || 'خطأ', 'error'); }
       }
@@ -979,13 +1546,11 @@ function scrapApp() {
     },
     async addUser() {
       if (!this.userForm.username || !this.userForm.password) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
-      const ok = await this.run('addUser', this.userForm, 'تمت إضافة المستخدم');
-      if (ok) this.userForm = { username: '', password: '', role: 'worker' };
+      if (await this.run('addUser', this.userForm, 'تمت إضافة المستخدم')) this.userForm = { username: '', password: '', role: 'worker' };
     },
     async changePassword() {
       if (!this.pwForm.oldPassword || !this.pwForm.newPassword) return this.notify('أدخل كلمتي المرور', 'error');
-      const ok = await this.run('changePassword', this.pwForm, 'تم تغيير كلمة المرور');
-      if (ok) this.pwForm = { oldPassword: '', newPassword: '' };
+      if (await this.run('changePassword', this.pwForm, 'تم تغيير كلمة المرور')) this.pwForm = { oldPassword: '', newPassword: '' };
     },
 
     /* ---------- الطباعة ---------- */
@@ -995,7 +1560,7 @@ function scrapApp() {
       w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${this.escape(title)}</title>
         <style>body{font-family:Tahoma,Arial,sans-serif;padding:16px;max-width:720px;margin:auto;color:#111}h2,h3{margin:4px 0;text-align:center}
         table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{border:1px solid #999;padding:6px;text-align:center}
-        .muted{color:#555;font-size:12px;text-align:center}.total{font-size:18px;font-weight:bold}</style></head>
+        .muted{color:#555;font-size:12px;text-align:center}.total{font-size:18px;font-weight:bold}.sign{display:flex;justify-content:space-between;margin-top:40px}</style></head>
         <body>${body}<script>window.onload=function(){window.print()}<\/script></body></html>`);
       w.document.close();
     },
@@ -1007,7 +1572,7 @@ function scrapApp() {
       const e = s => this.escape(s);
       const remaining = this.num(t.Total) - this.num(t.Paid);
       const body = `${this.printHeader()}<h3>فاتورة ${e(t.Type)}</h3>
-        <p class="muted">رقم: ${e(t.ID)} — التاريخ: ${e(this.fmtDate(t.Date, true))}</p>
+        <p class="muted">رقم: ${e(t.ID)} — التاريخ: ${e(this.fmtDate(t.Date, true))} — ${e(this.whName(this.txWh(t)))}</p>
         <p><b>${t.Type === 'شراء' ? 'المورد' : 'العميل'}:</b> ${e(t.Party)}</p>
         <table><tr><th>الصنف</th>${t.Gross ? '<th>قائم</th><th>فارغ</th>' : ''}<th>الصافي</th><th>السعر</th><th>الإجمالي</th></tr>
         <tr><td>${e(t.Material_Name)}</td>${t.Gross ? `<td>${this.fmt(t.Gross)}</td><td>${this.fmt(t.Tare)}</td>` : ''}<td>${this.fmt(t.Qty)} ${e(this.unitOf(t.Material_ID))}</td><td>${this.fmt(t.Unit_Price)}</td><td>${this.fmt(t.Total)}</td></tr></table>
@@ -1016,13 +1581,26 @@ function scrapApp() {
         ${t.Notes ? `<p>ملاحظات: ${e(t.Notes)}</p>` : ''}<p class="muted">المستخدم: ${e(t.User)}</p>`;
       this.printHtml('فاتورة ' + t.ID, body);
     },
-    printStatement() {
+    printMove(m) {
       const e = s => this.escape(s);
-      const rows = this.statementRows.map(r => `<tr><td>${e(this.fmtDate(r.date))}</td><td>${e(r.desc)}</td><td>${r.debit ? this.fmt(r.debit) : ''}</td><td>${r.credit ? this.fmt(r.credit) : ''}</td><td>${e(this.balanceText(r.balance))}</td></tr>`).join('');
-      const body = `${this.printHeader()}<h3>كشف حساب: ${e(this.statement.name)}</h3><p class="muted">تاريخ الطباعة: ${this.today()}</p>
-        <table><tr><th>التاريخ</th><th>البيان</th><th>عليه</th><th>له</th><th>الرصيد</th></tr>${rows}</table>
-        <p class="total">الرصيد النهائي: ${e(this.balanceText(this.partyBalance(this.statement.name)))}</p>`;
-      this.printHtml('كشف حساب', body);
+      const unit = e(this.unitOf(m.Material_ID));
+      let rows;
+      if (m.Type === 'نقل') rows = `<tr><th>من</th><th>إلى</th><th>مرسل</th><th>مستلم</th><th>هالك</th></tr><tr><td>${e(this.whName(m.From_Warehouse))}</td><td>${e(this.whName(m.To_Warehouse))}</td><td>${this.fmt(m.Qty_Sent)} ${unit}</td><td>${this.fmt(m.Qty_Received)} ${unit}</td><td>${this.fmt(m.Waste_Qty)} ${unit}</td></tr>`;
+      else if (m.Type === 'جرد') rows = `<tr><th>المخزن</th><th>دفتري</th><th>فعلي</th><th>الفرق</th></tr><tr><td>${e(this.whName(m.From_Warehouse))}</td><td>${this.fmt(m.Qty_Sent)}</td><td>${this.fmt(m.Qty_Received)}</td><td>${this.fmt(-this.num(m.Waste_Qty))} ${unit}</td></tr>`;
+      else rows = `<tr><th>المخزن</th><th>كمية الهالك</th></tr><tr><td>${e(this.whName(m.From_Warehouse))}</td><td>${this.fmt(m.Waste_Qty)} ${unit}</td></tr>`;
+      const title = m.Type === 'نقل' ? 'إذن نقل بين المخازن' : m.Type === 'هالك' ? 'محضر هالك' : 'محضر جرد';
+      const body = `${this.printHeader()}<h3>${title}</h3><p class="muted">رقم: ${e(m.ID)} — التاريخ: ${e(this.fmtDate(m.Date, true))}</p>
+        <p><b>الصنف:</b> ${e(m.Material_Name)}</p><table>${rows}</table>${m.Notes ? `<p>ملاحظات: ${e(m.Notes)}</p>` : ''}
+        <div class="sign"><span>المسلِّم: ............</span><span>المستلِم: ............</span><span>المعتمد: ............</span></div>`;
+      this.printHtml(title, body);
+    },
+    printLedger() {
+      const e = s => this.escape(s);
+      const rows = this.ledgerRows.map(r => `<tr><td>${e(this.fmtDate(r.date))}</td><td>${e(r.desc)}</td><td>${r.a ? this.fmt(r.a) : ''}</td><td>${r.b ? this.fmt(r.b) : ''}</td><td>${e(this.ledgerBalanceText(r.balance))}</td></tr>`).join('');
+      const body = `${this.printHeader()}<h3>${e(this.ledgerTitle)}</h3><p class="muted">تاريخ الطباعة: ${this.today()}</p>
+        <table><tr><th>التاريخ</th><th>البيان</th><th>${e(this.ledgerCols[0])}</th><th>${e(this.ledgerCols[1])}</th><th>الرصيد</th></tr>${rows}</table>
+        <p class="total">الرصيد النهائي: ${e(this.ledgerBalanceText(this.ledgerFinal))}</p>`;
+      this.printHtml(this.ledgerTitle, body);
     }
   };
 }
