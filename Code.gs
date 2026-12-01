@@ -16,7 +16,7 @@
  * الشيتات والأعمدة الجديدة تُنشأ تلقائياً، والبيانات القديمة تُرحَّل تلقائياً.
  */
 
-const SCHEMA_VERSION = '4';
+const SCHEMA_VERSION = '5';
 
 const SHEETS = {
   Warehouses:    ['ID', 'Name', 'Location', 'Cashbox_ID', 'Notes', 'Created_At'],
@@ -37,7 +37,7 @@ const SHEETS = {
   Periods:       ['ID', 'Closed_At', 'Cutoff', 'Summary', 'User'],
   AuditLog:      ['ID', 'Date', 'User', 'Action', 'Sheet', 'Record_ID', 'Old', 'New'],
   Requests:      ['Ref', 'Date', 'Action', 'User'],
-  Users:         ['Username', 'Password_Hash', 'Role', 'Created_At', 'Warehouse_ID'],
+  Users:         ['Username', 'Password_Hash', 'Role', 'Created_At', 'Warehouse_ID', 'Active'],
   Settings:      ['Key', 'Value']
 };
 
@@ -120,7 +120,7 @@ function doPost(e) {
   try {
     setup_();
 
-    if (action === 'ping') return json_({ success: true, message: 'تم الاتصال بنجاح', time: new Date().toISOString() });
+    if (action === 'ping') return json_({ success: true, message: 'تم الاتصال بنجاح', time: new Date().toISOString(), app: 'scrap-warehouse', version: SCHEMA_VERSION, company: clean_(settingValue_('Shop_Name')) });
     if (action === 'login') return json_(login_(data));
 
     const user = verifyToken_(req.token);
@@ -483,7 +483,7 @@ function verifyToken_(token) {
   } catch (e) { return null; }
   if (!data.e || data.e < Date.now()) return null;
   const u = findById_('Users', data.u, 'Username');
-  if (!u) return null;
+  if (!u || u.Active === 'لا') return null;
   return { username: String(u.Username), role: u.Role, warehouse: clean_(u.Warehouse_ID) };
 }
 
@@ -518,6 +518,7 @@ function login_(data) {
   if (!u || u.Password_Hash !== hash_(clean_(data.password))) {
     return { success: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
   }
+  if (u.Active === 'لا') return { success: false, error: 'هذا الحساب موقوف، تواصل مع مدير الشركة لتفعيله' };
   return { success: true, user: { username: String(u.Username), role: u.Role, warehouse: clean_(u.Warehouse_ID) }, token: makeToken_(String(u.Username), u.Role) };
 }
 
@@ -527,7 +528,7 @@ function addUser_(data) {
   if (!username || !password) throw new Error('أدخل اسم المستخدم وكلمة المرور');
   if (findById_('Users', username, 'Username')) throw new Error('اسم المستخدم موجود بالفعل');
   const role = data.role === 'admin' ? 'admin' : 'worker';
-  appendObj_('Users', { Username: username, Password_Hash: hash_(password), Role: role, Created_At: new Date(), Warehouse_ID: role === 'admin' ? '' : clean_(data.warehouse) });
+  appendObj_('Users', { Username: username, Password_Hash: hash_(password), Role: role, Created_At: new Date(), Warehouse_ID: role === 'admin' ? '' : clean_(data.warehouse), Active: data.active === false ? 'لا' : 'نعم' });
   return { success: true };
 }
 
@@ -536,7 +537,8 @@ function updateUser_(data, user) {
   if (!u) throw new Error('المستخدم غير موجود');
   const role = data.role === 'admin' ? 'admin' : 'worker';
   if (String(u.Username) === user.username && role !== 'admin') throw new Error('لا يمكنك إلغاء صلاحية المدير عن حسابك الحالي');
-  const obj = { Role: role, Warehouse_ID: role === 'admin' ? '' : clean_(data.warehouse) };
+  if (String(u.Username) === user.username && data.active === false) throw new Error('لا يمكنك إيقاف حسابك الحالي');
+  const obj = { Role: role, Warehouse_ID: role === 'admin' ? '' : clean_(data.warehouse), Active: data.active === false ? 'لا' : 'نعم' };
   if (clean_(data.password)) obj.Password_Hash = hash_(clean_(data.password));
   updateRow_('Users', u._row, obj);
   return { success: true };
@@ -577,7 +579,7 @@ function getAllData_(user) {
       if (['Users', 'AuditLog', 'Requests'].indexOf(name) >= 0) return;
       result[name] = strip_(readSheet_(name));
     });
-    result.Users = readSheet_('Users').map(u => ({ Username: String(u.Username), Role: u.Role, Warehouse_ID: clean_(u.Warehouse_ID) }));
+    result.Users = readSheet_('Users').map(u => ({ Username: String(u.Username), Role: u.Role, Warehouse_ID: clean_(u.Warehouse_ID), Active: u.Active === 'لا' ? 'لا' : 'نعم' }));
     return result;
   }
 

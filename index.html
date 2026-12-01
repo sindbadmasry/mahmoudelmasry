@@ -13,10 +13,11 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<script src="https://cdn.tailwindcss.com"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="vendor/cairo/cairo.css">
+<link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+<script src="engine.js"></script>
+<script defer src="vendor/alpine.min.js"></script>
 <style>
 body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
 [x-cloak] { display: none !important; }
@@ -49,22 +50,56 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   <div class="px-5 py-3 rounded-2xl shadow-2xl font-black text-sm text-white max-w-md text-center" :class="toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'" x-text="toast.message"></div>
 </div>
 
+<!-- شاشة الشركات (البداية) -->
+<div x-show="!isLoggedIn && (!company || coScreen)" x-cloak class="fixed inset-0 z-[2100] bg-slate-100 overflow-y-auto p-5">
+  <div class="w-full max-w-md mx-auto space-y-4 py-4">
+    <div class="text-center">
+      <img src="icon-192.png" alt="" class="w-24 h-24 rounded-full mx-auto mb-3 shadow-xl shadow-amber-200">
+      <h2 class="text-2xl font-black text-slate-800">مخزن الخردة</h2>
+      <p class="text-slate-500 font-bold text-sm" x-text="companies.length ? 'اختر الشركة أو أضف شركة جديدة' : 'أهلاً بك! ابدأ بإنشاء شركتك أو الانضمام لشركة'"></p>
+    </div>
+    <template x-for="c in companies" :key="c.id">
+      <div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between items-center gap-2" :class="company && company.id === c.id ? 'ring-2 ring-amber-400' : ''">
+        <button @click="switchCompany(c)" class="flex-1 text-right">
+          <p class="font-black" x-text="c.name"></p>
+          <p class="text-[11px] font-bold" :class="c.mode === 'offline' ? 'text-slate-500' : 'text-emerald-700'" x-text="c.mode === 'offline' ? 'أوفلاين — البيانات على هذا الجهاز' : 'أونلاين — Google Sheet'"></p>
+        </button>
+        <button @click="confirmAction('إزالة ' + c.name + ' من هذا الجهاز؟' + (c.mode === 'offline' ? ' تحذير: كل بيانات هذه الشركة على الجهاز ستُحذف نهائياً.' : ' (البيانات على Google لن تتأثر)'), () => removeCompany(c))" class="p-2 text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    </template>
+    <button @click="openWizard('offline')" class="w-full p-4 bg-white rounded-2xl shadow-sm text-right border-2 border-transparent hover:border-amber-300">
+      <p class="font-black"><i class="fa-solid fa-mobile-screen ml-1 text-slate-600"></i> شركة أوفلاين على هذا الجهاز</p>
+      <p class="text-[11px] font-bold text-slate-500">بدون إنترنت نهائياً، قاعدة البيانات على الموبايل. مناسبة لجهاز واحد.</p>
+    </button>
+    <button @click="openWizard('online')" class="w-full p-4 bg-white rounded-2xl shadow-sm text-right border-2 border-transparent hover:border-emerald-300">
+      <p class="font-black"><i class="fa-brands fa-google ml-1 text-emerald-600"></i> شركة أونلاين على Google Drive</p>
+      <p class="text-[11px] font-bold text-slate-500">قاعدة البيانات Google Sheet على درايف الشركة، وأكثر من جهاز وموظف في نفس الوقت.</p>
+    </button>
+    <button @click="openWizard('join')" class="w-full p-4 bg-amber-600 text-white rounded-2xl shadow-lg text-right">
+      <p class="font-black"><i class="fa-solid fa-qrcode ml-1"></i> الانضمام لشركة أونلاين</p>
+      <p class="text-[11px] font-bold opacity-90">امسح QR الشركة أو الصق رابط الدعوة من مدير الشركة</p>
+    </button>
+    <button x-show="company && coScreen" @click="coScreen = false" class="w-full py-3 bg-slate-200 text-slate-700 rounded-2xl font-black text-sm">رجوع لتسجيل الدخول</button>
+  </div>
+</div>
+
 <!-- شاشة الدخول -->
-<div x-show="!isLoggedIn" x-cloak class="fixed inset-0 z-[2000] bg-slate-100 flex items-center justify-center p-6 overflow-y-auto">
+<div x-show="!isLoggedIn && company && !coScreen" x-cloak class="fixed inset-0 z-[2000] bg-slate-100 flex items-center justify-center p-6 overflow-y-auto">
   <div class="w-full max-w-md bg-white p-8 rounded-[2.5rem] shadow-2xl">
-    <div class="text-center mb-8">
-      <img src="icon-192.png" alt="" class="w-28 h-28 rounded-full mx-auto mb-4 shadow-xl shadow-amber-200">
-      <h2 class="text-3xl font-black text-slate-800" x-text="shopName"></h2>
-      <p class="text-slate-400 font-bold">تسجيل الدخول</p>
+    <div class="text-center mb-6">
+      <img src="icon-192.png" alt="" class="w-24 h-24 rounded-full mx-auto mb-4 shadow-xl shadow-amber-200">
+      <h2 class="text-2xl font-black text-slate-800" x-text="company ? company.name : ''"></h2>
+      <p class="text-[11px] font-black mt-1" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'أوفلاين — على هذا الجهاز' : 'أونلاين — Google Sheet'"></p>
     </div>
-    <div x-show="!apiUrl" class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-800 text-xs font-bold">
-      <i class="fa-solid fa-triangle-exclamation ml-1"></i> لم يتم ضبط رابط Google Apps Script بعد. اضغط على "إعدادات الاتصال" بالأسفل.
-    </div>
+    <div x-show="updateInfo" class="mb-4 p-3 bg-sky-50 rounded-2xl text-xs font-black text-sky-800 flex justify-between items-center"><span x-text="'تحديث جديد متاح: ' + (updateInfo ? updateInfo.version : '')"></span><button @click="openUpdate()" class="mini bg-white">تنزيل</button></div>
     <div class="space-y-4">
       <input type="text" x-model="loginForm.username" placeholder="اسم المستخدم" class="inp p-5 text-center">
       <input type="password" x-model="loginForm.password" @keyup.enter="login()" placeholder="كلمة المرور" class="inp p-5 text-center">
       <button @click="login()" class="w-full py-5 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl font-black text-lg shadow-lg shadow-amber-200 transition-all active:scale-95">دخول</button>
-      <button @click="openApiModal()" class="w-full py-3 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm"><i class="fa-solid fa-link ml-1"></i> إعدادات الاتصال</button>
+      <div class="grid gap-2" :class="isOffline ? 'grid-cols-1' : 'grid-cols-2'">
+        <button x-show="!isOffline" @click="openApiModal()" class="py-3 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm"><i class="fa-solid fa-link ml-1"></i> رابط الشركة</button>
+        <button @click="coScreen = true" class="py-3 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm"><i class="fa-solid fa-building ml-1"></i> تغيير الشركة</button>
+      </div>
     </div>
   </div>
 </div>
@@ -77,7 +112,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <img src="icon-192.png" alt="" class="w-10 h-10 rounded-full shadow-lg">
       <div>
         <h1 class="font-black text-lg leading-tight" x-text="shopName"></h1>
-        <p class="text-[10px] font-bold text-amber-600" x-text="user.username + ' (' + (isAdmin ? 'مدير' : 'موظف') + ')' + (defaultWh ? ' - ' + whName(defaultWh) : '')"></p>
+        <p class="text-[10px] font-bold text-amber-600" x-text="user.username + ' (' + (isAdmin ? 'مدير' : 'موظف') + ')' + (defaultWh ? ' - ' + whName(defaultWh) : '') + (isOffline ? ' • أوفلاين' : '')"></p>
       </div>
     </div>
     <div class="flex gap-2">
@@ -87,7 +122,15 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
     </div>
   </header>
 
-  <div x-show="!online || queue.length || failedQueue.length" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2" :class="failedQueue.length ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'">
+  <div x-show="updateInfo" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2 bg-sky-50 text-sky-800">
+    <span><i class="fa-solid fa-circle-arrow-up ml-1"></i><span x-text="'تحديث جديد للتطبيق متاح: ' + (updateInfo ? updateInfo.version : '')"></span></span>
+    <button @click="openUpdate()" class="mini bg-white">تنزيل التحديث</button>
+  </div>
+  <div x-show="isOffline && isAdmin && backupReminder" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2 bg-rose-50 text-rose-700">
+    <span><i class="fa-solid fa-shield-halved ml-1"></i><span x-text="backupReminder"></span></span>
+    <button @click="backupNow()" class="mini bg-white">نسخة الآن</button>
+  </div>
+  <div x-show="!isOffline && (!online || queue.length || failedQueue.length)" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2" :class="failedQueue.length ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'">
     <span><i class="fa-solid ml-1" :class="online ? 'fa-cloud-arrow-up' : 'fa-wifi'"></i><span x-text="queueBannerText"></span></span>
     <span class="flex gap-2">
       <button x-show="online && queue.length" @click="flushQueue()" class="mini bg-white">إرسال الآن</button>
@@ -779,6 +822,18 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
     <!-- ===================== الإعدادات ===================== -->
     <div x-show="currentTab === 'settings'" class="space-y-4">
       <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <div>
+            <p class="font-black"><i class="fa-solid fa-building ml-1 text-amber-600"></i> <span x-text="company ? company.name : ''"></span></p>
+            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : 'نظام أونلاين — Google Sheet'"></p>
+          </div>
+          <button @click="logout(); coScreen = true" class="mini bg-slate-100 text-slate-700">تبديل / إضافة شركة</button>
+        </div>
+        <button x-show="!isOffline && isAdmin" @click="showInvite()" class="w-full py-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-qrcode ml-1"></i> دعوة موظف (QR ورابط الشركة)</button>
+        <p x-show="isOffline" class="text-[10px] font-bold text-slate-400">لنقل الشركة لنظام أونلاين لاحقاً: خذ نسخة احتياطية من هنا، ثم أنشئ شركة أونلاين واسترجع النسخة فيها.</p>
+      </div>
+
+      <div x-show="!isOffline" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
         <p class="font-black"><i class="fa-brands fa-google ml-1 text-amber-600"></i> رابط Google Apps Script</p>
         <p class="text-[11px] font-bold text-slate-400">رابط الـ Web App الخاص بالسكريبت (ينتهي بـ /exec). يُحفظ على هذا الجهاز فقط.</p>
         <input type="url" x-model="apiForm.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">
@@ -810,7 +865,21 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <button @click="openCloseWizard()" class="py-3 bg-rose-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-box-archive ml-1"></i> إقفال فترة</button>
         </div>
         <p x-show="lastBackup" class="text-[11px] font-black text-emerald-700" x-text="lastBackup"></p>
-        <div class="border-t pt-3 space-y-2">
+        <div x-show="isOffline" class="border-t pt-3 space-y-2">
+          <p class="font-black text-sm"><i class="fa-solid fa-mobile-screen ml-1 text-slate-600"></i> النسخ التلقائي على الجهاز</p>
+          <p class="text-[10px] font-bold text-slate-400" x-text="isNative ? 'نسخة يومية تلقائية تُحفظ في ملفات الموبايل (Documents/Khorda) وتبقى حتى لو حُذف التطبيق، بالإضافة لآخر 14 نسخة داخل التطبيق.' : 'نسخة يومية تلقائية داخل التطبيق (آخر 14 نسخة). مهم: نزّل نسخة خارج الجهاز بانتظام.'"></p>
+          <template x-for="b in offlineSnaps" :key="b.key">
+            <div class="flex justify-between items-center p-2 bg-slate-50 rounded-xl text-[11px] font-bold">
+              <span x-text="fmtDate(b.at, true)"></span>
+              <span class="flex gap-2">
+                <button @click="downloadSnapshot(b.key)" class="mini bg-white">تنزيل</button>
+                <button @click="restoreSnapshot(b.key)" class="mini bg-white text-rose-600">استرجاع</button>
+              </span>
+            </div>
+          </template>
+          <p x-show="!offlineSnaps.length" class="text-[11px] font-bold text-slate-400">لا توجد نسخ تلقائية بعد</p>
+        </div>
+        <div x-show="!isOffline" class="border-t pt-3 space-y-2">
           <p class="font-black text-sm"><i class="fa-brands fa-google-drive ml-1 text-emerald-600"></i> النسخ التلقائي على Google Drive</p>
           <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="driveForm.enabled" class="w-4 h-4 accent-amber-600"> نسخة يومية تلقائية</label>
           <div class="grid grid-cols-2 gap-2">
@@ -831,7 +900,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
         <p class="font-black"><i class="fa-solid fa-location-dot ml-1 text-amber-600"></i> المخزن الافتراضي لهذا الجهاز</p>
         <p class="text-[11px] font-bold text-slate-400">يُختار تلقائياً في عمليات الشراء والبيع والمصروفات من هذا الجهاز.</p>
-        <select x-model="defaultWh" @change="storageSet('scrap_default_wh', defaultWh)" class="inp text-sm">
+        <select x-model="defaultWh" @change="storageSet(ck('scrap_default_wh'), defaultWh)" class="inp text-sm">
           <option value="">المخزن الرئيسي</option>
           <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
         </select>
@@ -852,6 +921,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
             <div>
               <p class="font-black text-sm" x-text="u.Username"></p>
               <p class="text-[10px] font-bold text-slate-400" x-text="u.Role === 'admin' ? 'مدير - كل الصلاحيات' : 'موظف - ' + (u.Warehouse_ID ? whName(u.Warehouse_ID) : 'كل المخازن')"></p>
+              <p x-show="u.Active === 'لا'" class="text-[10px] font-black text-rose-600">موقوف</p>
             </div>
             <div class="flex gap-3">
               <button @click="openUserModal(u)" class="text-slate-400"><i class="fa-solid fa-pen"></i></button>
@@ -970,7 +1040,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <div><label class="lbl">ملاحظات</label><input type="text" x-model="invForm.Notes" class="inp"></div>
       </div>
       <div class="p-3 bg-slate-50 rounded-2xl space-y-2">
-        <label class="text-xs font-black text-slate-600 flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-camera"></i> صور العربية / البضاعة (تُرفع على Google Drive)
+        <label class="text-xs font-black text-slate-600 flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-camera"></i> <span x-text="isOffline ? 'صور العربية / البضاعة (تُحفظ على الجهاز)' : 'صور العربية / البضاعة (تُرفع على Google Drive)'"></span>
           <input type="file" accept="image/*" capture="environment" multiple @change="addPhotos($event)" class="hidden">
           <span class="mini bg-white border">إضافة صورة</span>
         </label>
@@ -1707,6 +1777,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <label class="lbl">المخزن المسموح</label>
       <select x-model="userForm.warehouse" class="inp"><option value="">كل المخازن</option><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
     </div>
+    <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="userForm.active" class="w-4 h-4 accent-amber-600"> الحساب مفعّل (يستطيع الدخول)</label>
     <div class="flex gap-2">
       <button @click="userModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
       <button @click="saveUser()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
@@ -1738,6 +1809,84 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   </div>
 </div>
 
+<!-- ===================== إنشاء / الانضمام لشركة ===================== -->
+<div x-show="wizard.show" x-cloak class="fixed inset-0 z-[2600] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[94vh] overflow-y-auto custom-scrollbar space-y-3">
+    <div class="flex justify-between items-center">
+      <h3 class="font-black text-xl" x-text="{offline: 'شركة أوفلاين جديدة', online: 'شركة أونلاين جديدة', join: 'الانضمام لشركة'}[wizard.mode]"></h3>
+      <button @click="wizard.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <template x-if="wizard.mode === 'offline'">
+      <div class="space-y-3">
+        <p class="text-[11px] font-bold text-slate-500">كل البيانات تُحفظ على هذا الجهاز فقط وتعمل بدون إنترنت. التطبيق يأخذ نسخة احتياطية يومية تلقائياً، ويُفضّل إرسال نسخة لنفسك بانتظام.</p>
+        <div><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
+        <div><label class="lbl">اسم مستخدم المدير</label><input type="text" x-model="wizard.adminUser" class="inp" dir="ltr"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl">كلمة المرور</label><input type="password" x-model="wizard.pass" class="inp"></div>
+          <div><label class="lbl">تأكيد كلمة المرور</label><input type="password" x-model="wizard.pass2" class="inp"></div>
+        </div>
+        <button @click="createOffline()" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">إنشاء الشركة</button>
+      </div>
+    </template>
+
+    <template x-if="wizard.mode === 'online'">
+      <div class="space-y-3 text-xs font-bold text-slate-600">
+        <p class="text-[11px] text-slate-500">قاعدة البيانات ستكون Google Sheet على درايف حساب جوجل الخاص بالشركة. اتبع الخطوات (مرة واحدة فقط):</p>
+        <div class="p-3 bg-slate-50 rounded-2xl space-y-2">
+          <p><b class="text-amber-700">1.</b> افتح شيت جديد من حساب جوجل الخاص بالشركة: <a href="https://sheets.new" target="_blank" rel="noopener" class="mini bg-white border text-emerald-700">sheets.new</a></p>
+          <p><b class="text-amber-700">2.</b> من القائمة: <b>Extensions ← Apps Script</b>، امسح الكود الموجود والصق كود النظام: <button @click="copyCode()" class="mini bg-amber-600 text-white">نسخ كود النظام</button></p>
+          <p><b class="text-amber-700">3.</b> احفظ 💾 ثم اختر الدالة <b dir="ltr">setup</b> من القائمة واضغط <b>Run ▶</b> ووافق على الصلاحيات (Advanced ← Go to … ← Allow).</p>
+          <p><b class="text-amber-700">4.</b> <b>Deploy ← New deployment ← ⚙️ Web app</b> — Execute as: <b>Me</b> — Who has access: <b>Anyone</b> ← Deploy، وانسخ رابط <b dir="ltr">/exec</b>.</p>
+        </div>
+        <div><label class="lbl"><b class="text-amber-700">5.</b> الصق رابط الشركة</label><input type="url" x-model="wizard.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs"></div>
+        <button @click="wizardTest()" class="w-full py-2.5 bg-slate-800 text-white rounded-2xl font-black text-sm">اختبار الرابط</button>
+        <p x-show="wizard.status" class="font-black" :class="wizard.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="wizard.status"></p>
+        <div x-show="wizard.ok"><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
+        <button x-show="wizard.ok" @click="saveOnline(false)" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">حفظ والدخول</button>
+        <p x-show="wizard.ok" class="text-[10px] text-slate-400">أول دخول: admin / admin — غيّر كلمة المرور فوراً من الإعدادات، ثم أضف الموظفين وادعهم بـ QR الشركة.</p>
+      </div>
+    </template>
+
+    <template x-if="wizard.mode === 'join'">
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <button @click="openScanner()" class="py-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-camera ml-1"></i> مسح QR بالكاميرا</button>
+          <label class="py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm text-center cursor-pointer"><i class="fa-solid fa-image ml-1"></i> صورة QR<input type="file" accept="image/*" @change="scanImage($event)" class="hidden"></label>
+        </div>
+        <div><label class="lbl">أو الصق رابط الدعوة / رابط الشركة</label><input type="text" x-model="wizard.url" @change="useJoinText(wizard.url)" dir="ltr" class="inp text-xs"></div>
+        <button @click="useJoinText(wizard.url)" class="w-full py-2.5 bg-slate-800 text-white rounded-2xl font-black text-sm">تحقق من الرابط</button>
+        <p x-show="wizard.status" class="text-xs font-black" :class="wizard.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="wizard.status"></p>
+        <div x-show="wizard.ok"><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
+        <button x-show="wizard.ok" @click="saveOnline(true)" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">انضمام</button>
+        <p class="text-[10px] font-bold text-slate-400">اسم المستخدم وكلمة المرور يعطيهم لك مدير الشركة، والحساب لازم يكون مفعّل.</p>
+      </div>
+    </template>
+  </div>
+</div>
+
+<!-- ===================== دعوة موظف (QR) ===================== -->
+<div x-show="qrW.show" x-cloak class="fixed inset-0 z-[2600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-sm rounded-[2rem] p-6 space-y-3 text-center">
+    <h3 class="font-black text-xl" x-text="'QR شركة ' + shopName"></h3>
+    <p class="text-[11px] font-bold text-slate-500">الموظف يفتح التطبيق ← الانضمام لشركة ← مسح QR، ثم يدخل باسم المستخدم وكلمة المرور اللي أنشأتهم له.</p>
+    <div class="mx-auto w-60 h-60 bg-white p-2 rounded-2xl border" x-html="qrW.svg"></div>
+    <p class="text-[10px] font-bold text-slate-400 break-all" dir="ltr" x-text="qrW.link"></p>
+    <div class="grid grid-cols-2 gap-2">
+      <button @click="copyText(qrW.link, 'تم نسخ رابط الدعوة')" class="py-2.5 bg-slate-100 rounded-2xl font-black text-sm">نسخ الرابط</button>
+      <button @click="waOpen('', 'رابط الانضمام لنظام مخزن الخردة - ' + shopName + ':\n' + qrW.link)" class="py-2.5 bg-emerald-600 text-white rounded-2xl font-black text-sm"><i class="fa-brands fa-whatsapp ml-1"></i> واتساب</button>
+    </div>
+    <button @click="qrW.show = false" class="w-full py-3 bg-slate-800 text-white rounded-2xl font-black">إغلاق</button>
+  </div>
+</div>
+
+<!-- ===================== ماسح QR ===================== -->
+<div x-show="scanW.show" x-cloak class="fixed inset-0 z-[2700] bg-black flex flex-col items-center justify-center p-4 gap-3">
+  <video id="qrVideo" playsinline muted class="w-full max-w-sm rounded-2xl bg-slate-900"></video>
+  <p class="text-white text-sm font-black" x-text="scanW.error || 'وجّه الكاميرا نحو QR الشركة'"></p>
+  <button @click="stopScanner()" class="px-6 py-3 bg-white rounded-2xl font-black">إلغاء</button>
+</div>
+
 <!-- ===================== نافذة رابط الاتصال (قبل الدخول) ===================== -->
 <div x-show="apiModal" x-cloak class="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3">
@@ -1767,8 +1916,11 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
 <script>
 const API_URL_KEY = 'scrap_api_url';
+const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
+const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
+const APP_VERSION = '5.0.0';
 const SESSION_KEY = 'scrap_session';
-const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
   Warehouses: 'المخازن', Cashboxes: 'الخزائن', Materials: 'الأصناف', Stock: 'أرصدة المخازن', Transactions: 'البيع والشراء',
   StockMoves: 'النقل والهالك والجرد', Payments: 'السندات', Expenses: 'المصروفات', Advances: 'السلف والعهد', CashTransfers: 'تحويلات الخزائن',
@@ -1871,6 +2023,10 @@ function scrapApp() {
     attW: { show: false, day: '', rows: [] }, auditW: { show: false, rows: [], filter: '' },
     userModal: { show: false }, queueModal: false, queue: [], failedQueue: [], online: true, flushing: false,
     hover: { daily: null, price: null }, showDailyTable: false, driveForm: { enabled: false, hour: 2, keep: 30 },
+    companies: [], company: null, coScreen: false, isNative: false, updateInfo: null,
+    wizard: { show: false, mode: '', name: '', adminUser: 'admin', pass: '', pass2: '', url: '', status: '', ok: false },
+    qrW: { show: false, svg: '', link: '' }, scanW: { show: false, error: '' }, scanStream: null,
+    localPhotos: {}, offlineSnaps: [], backupReminder: '',
     moveModal: { show: false }, moveForm: { Pack_Name: '' },
     matModal: { show: false }, matForm: { Packages: [] },
     whModal: { show: false }, whForm: {},
@@ -1890,31 +2046,294 @@ function scrapApp() {
     restoreW: { show: false, backup: null, counts: [], error: '', code: '', input: '' },
     backupDirName: '', lastBackup: '',
     settingsForm: { Shop_Name: '', Shop_Phone: '' },
-    userForm: { username: '', password: '', role: 'worker', warehouse: '' },
+    userForm: { username: '', password: '', role: 'worker', warehouse: '', active: true },
     pwForm: { oldPassword: '', newPassword: '' },
 
     /* ---------- التهيئة ---------- */
     init() {
-      this.apiUrl = this.storageGet(API_URL_KEY) || '';
-      this.apiForm.url = this.apiUrl;
-      this.defaultWh = this.storageGet('scrap_default_wh') || '';
+      this.isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
       this.setMonth();
+      try { this.companies = JSON.parse(this.storageGet(COMPANIES_KEY) || '[]'); } catch (e) { this.companies = []; }
+      // ترحيل الإعداد القديم (رابط واحد) إلى شركة أونلاين
+      const oldUrl = this.storageGet(API_URL_KEY);
+      if (!this.companies.length && oldUrl) {
+        const id = 'c-' + Date.now().toString(36);
+        let name = 'شركتي';
+        try { const c = JSON.parse(this.storageGet(CACHE_KEY) || 'null'); const s = c && c.data && (c.data.Settings || []).find(x => x.Key === 'Shop_Name'); if (s && s.Value) name = s.Value; } catch (e) {}
+        this.companies = [{ id, name, mode: 'online', url: oldUrl }];
+        [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh'].forEach(k => { const v = this.storageGet(k); if (v !== null) this.storageSet(k + ':' + id, v); });
+        this.saveCompanies();
+        this.storageSet(CURRENT_KEY, id);
+      }
       kv.get('dir').then(h => { if (h) this.backupDirName = h.name; });
-      try { this.queue = JSON.parse(this.storageGet(QUEUE_KEY) || '[]'); this.failedQueue = JSON.parse(this.storageGet(FAILED_KEY) || '[]'); } catch (e) { this.queue = []; this.failedQueue = []; }
       this.online = navigator.onLine !== false;
       window.addEventListener('online', () => { this.online = true; this.flushQueue(); });
       window.addEventListener('offline', () => { this.online = false; });
       setInterval(() => { if (this.isLoggedIn && this.queue.length) this.flushQueue(); }, 30000);
-      const saved = this.storageGet(SESSION_KEY);
-      if (saved && this.apiUrl) {
+      const cur = this.companies.find(c => c.id === this.storageGet(CURRENT_KEY)) || this.companies[0];
+      if (cur) this.selectCompany(cur);
+      this.handleJoinHash();
+      this.checkUpdate();
+    },
+    /* ---------- الشركات ---------- */
+    ck(k) { return k + ':' + (this.company ? this.company.id : ''); },
+    get isOffline() { return !!(this.company && this.company.mode === 'offline'); },
+    saveCompanies() { this.storageSet(COMPANIES_KEY, JSON.stringify(this.companies)); },
+    selectCompany(c) {
+      this.company = c;
+      this.apiUrl = c.mode === 'online' ? c.url : '';
+      this.apiForm.url = this.apiUrl;
+      this.storageSet(CURRENT_KEY, c.id);
+      this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
+      this.data = EMPTY_DATA(); this.localPhotos = {}; this.offlineSnaps = []; this.backupReminder = '';
+      this.currentTab = 'home';
+      this.defaultWh = this.storageGet(this.ck('scrap_default_wh')) || '';
+      try { this.queue = JSON.parse(this.storageGet(this.ck(QUEUE_KEY)) || '[]'); this.failedQueue = JSON.parse(this.storageGet(this.ck(FAILED_KEY)) || '[]'); } catch (e) { this.queue = []; this.failedQueue = []; }
+      const saved = this.storageGet(this.ck(SESSION_KEY));
+      if (saved) {
         try {
           const s = JSON.parse(saved);
           this.user = s.user; this.token = s.token; this.isLoggedIn = true;
-          try { const c = JSON.parse(this.storageGet(CACHE_KEY) || 'null'); if (c && c.user === s.user.username) this.applyData(c.data, false); } catch (e) {}
-          this.fetchData().then(() => this.flushQueue());
-        } catch (e) { this.storageRemove(SESSION_KEY); }
+          try { const cache = JSON.parse(this.storageGet(this.ck(CACHE_KEY)) || 'null'); if (cache && cache.user === s.user.username) this.applyData(cache.data, false); } catch (e) {}
+          this.fetchData().then(() => { this.flushQueue(); this.afterLogin(); });
+        } catch (e) { this.storageRemove(this.ck(SESSION_KEY)); }
       }
     },
+    switchCompany(c) { if (!this.company || this.company.id !== c.id) this.selectCompany(c); this.coScreen = false; },
+    async removeCompany(c) {
+      if (c.mode === 'offline' && window.KhordaLocal) await KhordaLocal.wipe(c.id);
+      [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh', 'khorda_lastauto', 'khorda_lastext'].forEach(k => this.storageRemove(k + ':' + c.id));
+      this.companies = this.companies.filter(x => x.id !== c.id);
+      this.saveCompanies();
+      if (this.company && this.company.id === c.id) {
+        this.company = null; this.isLoggedIn = false; this.data = EMPTY_DATA();
+        if (this.companies[0]) this.selectCompany(this.companies[0]);
+      }
+      this.coScreen = true;
+      this.notify('تمت إزالة الشركة من هذا الجهاز');
+    },
+    openWizard(mode) { this.wizard = { show: true, mode, name: '', adminUser: 'admin', pass: '', pass2: '', url: '', status: '', ok: false }; },
+    async createOffline() {
+      const w = this.wizard;
+      const name = w.name.trim(), u = (w.adminUser || 'admin').trim();
+      if (!name) return this.notify('اكتب اسم الشركة', 'error');
+      if (w.pass.length < 4) return this.notify('كلمة المرور 4 أحرف على الأقل', 'error');
+      if (w.pass !== w.pass2) return this.notify('كلمتا المرور غير متطابقتين', 'error');
+      const id = 'c-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      this.loading = true; this.loadingText = 'جاري إنشاء قاعدة البيانات على الجهاز...';
+      try {
+        const e = KhordaLocal.engine(id);
+        const ok = r => { if (!r || !r.success) throw new Error(r && r.error || 'خطأ'); return r; };
+        const T = ok(await e.request({ action: 'login', data: { username: 'admin', password: 'admin' } })).token;
+        ok(await e.request({ action: 'saveSetting', token: T, data: { key: 'Shop_Name', value: name } }));
+        if (u === 'admin') ok(await e.request({ action: 'changePassword', token: T, data: { oldPassword: 'admin', newPassword: w.pass } }));
+        else {
+          ok(await e.request({ action: 'addUser', token: T, data: { username: u, password: w.pass, role: 'admin' } }));
+          const T2 = ok(await e.request({ action: 'login', data: { username: u, password: w.pass } })).token;
+          ok(await e.request({ action: 'deleteUser', token: T2, data: { username: 'admin' } }));
+        }
+      } catch (err) {
+        this.loading = false; this.loadingText = '';
+        if (window.KhordaLocal) await KhordaLocal.wipe(id);
+        return this.notify('تعذر إنشاء الشركة: ' + err.message, 'error');
+      }
+      this.loading = false; this.loadingText = '';
+      const c = { id, name, mode: 'offline' };
+      this.companies.push(c); this.saveCompanies();
+      this.wizard.show = false; this.coScreen = false;
+      this.selectCompany(c);
+      this.loginForm = { username: u, password: w.pass };
+      await this.login();
+      this.loginForm.password = '';
+    },
+    /** يقبل رابط /exec مباشرة أو رابط دعوة التطبيق (#join=...) */
+    parseJoin(text) {
+      text = String(text || '').trim();
+      const m = /[#&?]join=([^&\s]+)(?:&name=([^&\s]*))?/.exec(text);
+      if (m) { const url = decodeURIComponent(m[1]); return this.validUrl(url) ? { url, name: m[2] ? decodeURIComponent(m[2]) : '' } : null; }
+      return this.validUrl(text) ? { url: text, name: '' } : null;
+    },
+    async useJoinText(text) {
+      const j = this.parseJoin(text);
+      if (!j) { this.wizard.ok = false; this.wizard.status = 'الرابط غير صحيح. يجب أن يكون رابط دعوة من مدير الشركة أو رابط /exec'; return; }
+      this.wizard.url = j.url;
+      if (j.name) this.wizard.name = j.name;
+      await this.wizardTest();
+    },
+    async wizardTest() {
+      const w = this.wizard, url = String(w.url || '').trim();
+      if (!this.validUrl(url)) { w.ok = false; w.status = 'الرابط غير صحيح، يجب أن يكون بالشكل https://script.google.com/macros/s/.../exec'; return; }
+      w.status = 'جاري الاختبار...'; w.ok = false;
+      const res = await this.callApi('ping', {}, url);
+      if (res && res.success) {
+        w.ok = true; w.url = url;
+        if (res.company && !w.name) w.name = res.company;
+        w.status = 'تم الاتصال بنجاح ✓' + (res.company ? ' — ' + res.company : '');
+      } else w.status = 'فشل الاتصال: ' + (res && res.error || 'تأكد من الرابط ومن نشر السكريبت بصلاحية Anyone');
+    },
+    saveOnline(join) {
+      const w = this.wizard;
+      if (!w.ok) return;
+      let c = this.companies.find(x => x.mode === 'online' && x.url === w.url);
+      if (!c) { c = { id: 'c-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: w.name.trim() || 'شركة', mode: 'online', url: w.url }; this.companies.push(c); this.saveCompanies(); }
+      this.wizard.show = false; this.coScreen = false;
+      this.selectCompany(c);
+      if (!join) { this.loginForm.username = 'admin'; this.notify('ادخل بـ admin / admin ثم غيّر كلمة المرور من الإعدادات'); }
+    },
+    handleJoinHash() {
+      if (!/#join=/.test(location.hash)) return;
+      const text = location.hash;
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      this.openWizard('join');
+      this.wizard.url = text;
+      this.useJoinText(text);
+    },
+    get joinLink() { return APP_URL + '#join=' + encodeURIComponent(this.apiUrl) + '&name=' + encodeURIComponent(this.shopName); },
+    loadScript(src) {
+      return new Promise((resolve, reject) => {
+        if (document.querySelector('script[data-src="' + src + '"]')) return resolve();
+        const sc = document.createElement('script'); sc.src = src; sc.dataset.src = src;
+        sc.onload = resolve; sc.onerror = () => reject(new Error('تعذر تحميل ' + src));
+        document.head.appendChild(sc);
+      });
+    },
+    async showInvite() {
+      try { await this.loadScript('vendor/qrcode.min.js'); } catch (e) { return this.notify(e.message, 'error'); }
+      const qr = qrcode(0, 'M'); qr.addData(this.joinLink); qr.make();
+      this.qrW = { show: true, svg: qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }), link: this.joinLink };
+    },
+    async copyText(text, msg) {
+      try { await navigator.clipboard.writeText(text); }
+      catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (x) {} t.remove(); }
+      this.notify(msg || 'تم النسخ');
+    },
+    async copyCode() {
+      try { const r = await fetch('Code.gs', { cache: 'no-cache' }); await this.copyText(await r.text(), 'تم نسخ كود النظام — الصقه في Apps Script'); }
+      catch (e) { this.notify('تعذر نسخ الكود', 'error'); }
+    },
+    async openScanner() {
+      this.scanW = { show: true, error: '' };
+      try { await this.loadScript('vendor/jsQR.js'); } catch (e) { this.scanW.error = e.message; return; }
+      try {
+        this.scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      } catch (e) { this.scanW.error = 'تعذر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا، أو اختر صورة الـ QR'; return; }
+      const video = document.getElementById('qrVideo');
+      video.srcObject = this.scanStream;
+      await video.play().catch(() => {});
+      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const tick = () => {
+        if (!this.scanW.show) return;
+        if (video.readyState >= 2 && video.videoWidth) {
+          canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0);
+          const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+          if (code && code.data) { this.stopScanner(); this.useJoinText(code.data); return; }
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    },
+    stopScanner() {
+      this.scanW.show = false;
+      if (this.scanStream) { this.scanStream.getTracks().forEach(t => t.stop()); this.scanStream = null; }
+    },
+    async scanImage(ev) {
+      const file = ev.target.files[0]; ev.target.value = '';
+      if (!file) return;
+      try {
+        await this.loadScript('vendor/jsQR.js');
+        const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height);
+        const code = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+        if (!code) { this.wizard.ok = false; this.wizard.status = 'لم يتم العثور على QR في الصورة'; return; }
+        this.useJoinText(code.data);
+      } catch (e) { this.notify('تعذر قراءة الصورة', 'error'); }
+    },
+
+    /* ---------- تحديثات التطبيق (APK) ---------- */
+    async checkUpdate() {
+      if (!this.isNative) return;
+      try {
+        const r = await fetch(APP_URL + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+        const v = await r.json();
+        const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+        if (v && v.version && newer(v.version, APP_VERSION)) this.updateInfo = v;
+      } catch (e) {}
+    },
+    openUpdate() { window.open(this.updateInfo && this.updateInfo.apk || 'https://github.com/sindbadmasry/Khorda/releases/latest/download/khorda.apk', '_system'); },
+
+    /* ---------- ملفات الجهاز (داخل تطبيق الأندرويد) ---------- */
+    get fsPlugin() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Filesystem; },
+    blobToBase64(blob) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); }); },
+    async nativeWrite(path, blob) {
+      const FS = this.fsPlugin, data = await this.blobToBase64(blob);
+      const full = 'Khorda/' + path;
+      try { await FS.writeFile({ path: full, data, directory: 'DOCUMENTS', recursive: true }); return { directory: 'DOCUMENTS', path: full, label: 'Documents/' + full }; }
+      catch (e) { await FS.writeFile({ path: full, data, directory: 'DATA', recursive: true }); return { directory: 'DATA', path: full, label: 'ملفات التطبيق/' + full, internal: true }; }
+    },
+    async nativeShare(files, title) {
+      try {
+        const uris = [];
+        for (const f of files) uris.push((await this.fsPlugin.getUri({ path: f.path, directory: f.directory })).uri);
+        await Capacitor.Plugins.Share.share({ title: title || 'مخزن الخردة', files: uris });
+      } catch (e) { /* أغلق المستخدم نافذة المشاركة */ }
+    },
+    safeName(s) { return String(s || 'company').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'company'; },
+
+    /* ---------- النظام الأوفلاين: نسخ تلقائي وصور ---------- */
+    async afterLogin() {
+      if (!this.isOffline) return;
+      await this.autoLocalBackup();
+      this.refreshSnaps();
+    },
+    async autoLocalBackup() {
+      const cid = this.company.id, today = this.today();
+      if (this.storageGet('khorda_lastauto:' + cid) === today) { this.updateReminder(); return; }
+      try {
+        const json = JSON.stringify(await KhordaLocal.engine(cid).exportJSON());
+        await KhordaLocal.saveSnapshot(cid, json, 14);
+        if (this.isNative) {
+          const w = await this.nativeWrite(this.safeName(this.company.name) + '/auto/khorda-backup-' + today + '.json', new Blob([json], { type: 'application/json' }));
+          if (!w.internal) this.storageSet('khorda_lastext:' + cid, today);
+          try {
+            const dir = 'Khorda/' + this.safeName(this.company.name) + '/auto';
+            const list = (await this.fsPlugin.readdir({ path: dir, directory: 'DOCUMENTS' })).files.map(f => f.name || f).filter(n => /\.json$/.test(n)).sort();
+            for (const n of list.slice(0, Math.max(list.length - 14, 0))) await this.fsPlugin.deleteFile({ path: dir + '/' + n, directory: 'DOCUMENTS' });
+          } catch (e) {}
+        }
+        this.storageSet('khorda_lastauto:' + cid, today);
+      } catch (e) { /* لا نوقف العمل بسبب النسخ التلقائي */ }
+      this.updateReminder();
+    },
+    updateReminder() {
+      if (!this.isOffline) { this.backupReminder = ''; return; }
+      const last = this.storageGet('khorda_lastext:' + this.company.id);
+      const days = last ? Math.floor((new Date(this.today()) - new Date(last)) / 864e5) : null;
+      this.backupReminder = days === null ? 'لم تأخذ أي نسخة احتياطية خارج الجهاز بعد. لو ضاع الموبايل تضيع البيانات.' : days >= 7 ? 'آخر نسخة خارج الجهاز منذ ' + days + ' يوم. خذ نسخة جديدة.' : '';
+    },
+    async refreshSnaps() { if (this.isOffline) this.offlineSnaps = await KhordaLocal.listSnapshots(this.company.id); },
+    async downloadSnapshot(key) {
+      const json = await KhordaLocal.getSnapshot(key);
+      const name = 'khorda-backup-' + key.split(':').slice(1).join(':').slice(0, 16).replace(/[T:]/g, '_') + '.json';
+      await this.saveFile(name, new Blob([json], { type: 'application/json' }), true);
+    },
+    async restoreSnapshot(key) {
+      const b = JSON.parse(await KhordaLocal.getSnapshot(key));
+      this.restoreW = { show: true, backup: b, counts: Object.keys(b.sheets).filter(n => b.sheets[n].rows.length).map(n => [SHEET_LABELS[n] || n, b.sheets[n].rows.length]), error: '', code: '', input: '' };
+    },
+    /** حفظ ملف: تنزيل في المتصفح، أو حفظ في ملفات الموبايل + مشاركة داخل التطبيق */
+    async saveFile(name, blob, share) {
+      if (this.isNative && this.fsPlugin) {
+        const w = await this.nativeWrite(this.safeName(this.company ? this.company.name : '') + '/' + name, blob);
+        if (share) await this.nativeShare([w], name);
+        return w;
+      }
+      this.download(blob, name);
+      return { label: 'التنزيلات/' + name };
+    },
+
     storageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     storageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
     storageRemove(k) { try { localStorage.removeItem(k); } catch (e) {} },
@@ -1954,6 +2373,13 @@ function scrapApp() {
 
     /* ---------- الاتصال بالسكريبت ---------- */
     async callApi(action, data = {}, url, opts = {}) {
+      if (!url && this.isOffline) {
+        try {
+          const res = await KhordaLocal.engine(this.company.id).request({ action, data, token: this.token, ref: opts.ref || '', withData: !!opts.withData });
+          if (res && res.authError) { this.notify(res.error, 'error'); this.logout(); }
+          return res;
+        } catch (e) { return { success: false, error: 'خطأ في قاعدة البيانات المحلية: ' + (e.message || e) }; }
+      }
       const target = url || this.apiUrl;
       if (!target) { this.notify('اضبط رابط Google Apps Script من الإعدادات أولاً', 'error'); return { success: false, error: 'no url' }; }
       try {
@@ -1983,7 +2409,7 @@ function scrapApp() {
         if (res.data) this.applyData(res.data); else await this.fetchData();
         return true;
       }
-      if (res && res.offline && opts.queue && !payload.ID) {
+      if (res && res.offline && opts.queue && !payload.ID && !this.isOffline) {
         this.queue.push({ ref, action, data: payload, label: opts.label || okMsg || action, at: new Date().toISOString() });
         this.saveQueue();
         this.notify('لا يوجد إنترنت: تم حفظ العملية على الجهاز وستُرسل تلقائياً عند عودة الاتصال');
@@ -1992,9 +2418,9 @@ function scrapApp() {
       if (res && !res.authError && res.error !== 'no url') this.notify(res.error || 'حدث خطأ', 'error');
       return false;
     },
-    saveQueue() { this.storageSet(QUEUE_KEY, JSON.stringify(this.queue)); this.storageSet(FAILED_KEY, JSON.stringify(this.failedQueue)); },
+    saveQueue() { this.storageSet(this.ck(QUEUE_KEY), JSON.stringify(this.queue)); this.storageSet(this.ck(FAILED_KEY), JSON.stringify(this.failedQueue)); },
     async flushQueue() {
-      if (this.flushing || !this.queue.length || !this.isLoggedIn) return;
+      if (this.flushing || !this.queue.length || !this.isLoggedIn || this.isOffline) return;
       this.flushing = true;
       let sent = 0, failed = 0;
       while (this.queue.length) {
@@ -2023,7 +2449,8 @@ function scrapApp() {
       const u = String(this.apiForm.url || '').trim();
       if (!this.validUrl(u)) { this.apiForm.status = 'الرابط غير صحيح. يجب أن يكون بالشكل: https://script.google.com/macros/s/.../exec'; this.apiForm.ok = false; return false; }
       const changed = u !== this.apiUrl;
-      this.apiUrl = u; this.storageSet(API_URL_KEY, u);
+      this.apiUrl = u;
+      if (this.company && this.company.mode === 'online') { this.company.url = u; const c = this.companies.find(x => x.id === this.company.id); if (c) c.url = u; this.saveCompanies(); }
       this.apiForm.status = 'تم حفظ الرابط'; this.apiForm.ok = true;
       this.notify('تم حفظ رابط السكريبت');
       if (changed && this.isLoggedIn) { this.notify('تم تغيير الرابط، سجّل الدخول مرة أخرى'); this.logout(); }
@@ -2040,25 +2467,28 @@ function scrapApp() {
 
     /* ---------- الدخول ---------- */
     async login() {
-      if (!this.apiUrl) { this.openApiModal(); return; }
+      if (!this.company) { this.coScreen = true; return; }
+      if (!this.isOffline && !this.apiUrl) { this.openApiModal(); return; }
       if (!this.loginForm.username || !this.loginForm.password) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
       this.loading = true;
       const res = await this.callApi('login', this.loginForm);
       this.loading = false;
       if (res && res.success) {
         this.user = res.user; this.token = res.token; this.isLoggedIn = true; this.currentTab = 'home';
-        this.storageSet(SESSION_KEY, JSON.stringify({ user: res.user, token: res.token }));
+        this.storageSet(this.ck(SESSION_KEY), JSON.stringify({ user: res.user, token: res.token }));
         this.loginForm.password = '';
-        this.fetchData().then(() => this.flushQueue());
+        await this.fetchData();
+        this.flushQueue();
+        this.afterLogin();
       } else {
         this.notify(res && res.error || 'خطأ في تسجيل الدخول', 'error');
       }
     },
     logout() {
-      this.storageRemove(SESSION_KEY);
+      this.storageRemove(this.ck(SESSION_KEY));
       this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
       this.data = EMPTY_DATA();
-      this.storageRemove(CACHE_KEY);
+      this.storageRemove(this.ck(CACHE_KEY));
     },
     async fetchData() {
       this.loading = true;
@@ -2073,7 +2503,7 @@ function scrapApp() {
       this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', '') };
       this.driveForm = { enabled: this.setting('Auto_Backup', '') === 'نعم', hour: this.num(this.setting('Backup_Hour', 2)), keep: this.num(this.setting('Drive_Keep', 30)) };
       if (this.defaultWh && !this.whById(this.defaultWh)) this.defaultWh = '';
-      if (cache) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ user: this.user.username, data: res })); } catch (e) {} }
+      if (cache && !this.isOffline) { try { localStorage.setItem(this.ck(CACHE_KEY), JSON.stringify({ user: this.user.username, data: res })); } catch (e) {} }
     },
 
     /* ---------- مراجع ---------- */
@@ -2485,7 +2915,7 @@ function scrapApp() {
         this.loading = true; this.loadingText = 'جاري رفع الصور...';
         for (const data of f.newPhotos) {
           const r = await this.callApi('uploadPhoto', { data, name: 'فاتورة ' + f.Type + (f.Party ? ' - ' + f.Party : '') });
-          if (!r || !r.success) { this.loading = false; this.loadingText = ''; return this.notify(r && r.offline ? 'رفع الصور يحتاج إنترنت. احذف الصور الجديدة لحفظ الفاتورة بدونها، أو انتظر الاتصال.' : (r && r.error) || 'فشل رفع الصورة', 'error'); }
+          if (!r || !r.success) { this.loading = false; this.loadingText = ''; return this.notify(r && r.offline && !this.isOffline ? 'رفع الصور يحتاج إنترنت. احذف الصور الجديدة لحفظ الفاتورة بدونها، أو انتظر الاتصال.' : (r && r.error) || 'فشل رفع الصورة', 'error'); }
           photos.push(r.id);
         }
         this.loading = false; this.loadingText = '';
@@ -2505,8 +2935,12 @@ function scrapApp() {
 
     /* ---------- الصور ---------- */
     photoIds(s) { return String(s || '').split(',').map(x => x.trim()).filter(Boolean); },
-    photoThumb(id) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w200'; },
-    photoUrl(id) { return 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'; },
+    localPhoto(id) {
+      if (!(id in this.localPhotos)) { this.localPhotos[id] = ''; KhordaLocal.photo(id).then(u => { this.localPhotos[id] = u; }); }
+      return this.localPhotos[id];
+    },
+    photoThumb(id) { return String(id).startsWith('LOCAL-') ? this.localPhoto(id) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w200'; },
+    photoUrl(id) { return String(id).startsWith('LOCAL-') ? this.localPhoto(id) : 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'; },
     resizeImage(file, max = 1280, q = 0.7) {
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -2773,13 +3207,13 @@ function scrapApp() {
       this.fetchData();
     },
     openUserModal(u) {
-      this.userForm = u ? { edit: true, username: u.Username, role: u.Role || 'worker', warehouse: u.Warehouse_ID || '', password: '' } : { edit: false, username: '', role: 'worker', warehouse: '', password: '' };
+      this.userForm = u ? { edit: true, username: u.Username, role: u.Role || 'worker', warehouse: u.Warehouse_ID || '', password: '', active: u.Active !== 'لا' } : { edit: false, username: '', role: 'worker', warehouse: '', password: '', active: true };
       this.userModal.show = true;
     },
     async saveUser() {
       const f = this.userForm;
       if (!f.username || (!f.edit && !f.password)) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
-      if (await this.run(f.edit ? 'updateUser' : 'addUser', { username: f.username, password: f.password, role: f.role, warehouse: f.warehouse }, f.edit ? 'تم تعديل المستخدم' : 'تمت إضافة المستخدم')) this.userModal.show = false;
+      if (await this.run(f.edit ? 'updateUser' : 'addUser', { username: f.username, password: f.password, role: f.role, warehouse: f.warehouse, active: !!f.active }, f.edit ? 'تم تعديل المستخدم' : 'تمت إضافة المستخدم')) this.userModal.show = false;
     },
 
     /* ---------- الحضور ---------- */
@@ -3065,10 +3499,24 @@ function scrapApp() {
           }
           const back = await (await (await sub.getFileHandle('restore.json')).getFile()).text();
           const verified = (await this.sha256(back)) === hash;
+          if (this.company) this.storageSet('khorda_lastext:' + this.company.id, this.today());
+          this.updateReminder();
           return { hash, verified, where: 'تم الحفظ في: ' + dir.name + ' / ' + folder };
+        }
+        if (this.isNative && this.fsPlugin) {
+          const a = await this.nativeWrite(this.safeName(this.company.name) + '/' + folder + '/data.xlsx', xlsx);
+          const b = await this.nativeWrite(this.safeName(this.company.name) + '/' + folder + '/restore.json', jsonBlob);
+          const back = await this.fsPlugin.readFile({ path: b.path, directory: b.directory, encoding: 'utf8' });
+          const verified = (await this.sha256(back.data)) === hash;
+          if (!b.internal) this.storageSet('khorda_lastext:' + this.company.id, this.today());
+          await this.nativeShare([a, b], folder);
+          this.updateReminder();
+          return { hash, verified, where: 'تم الحفظ في: ' + b.label.replace('/restore.json', '') };
         }
         this.download(xlsx, folder + '.xlsx');
         this.download(jsonBlob, folder + '.json');
+        if (this.company) this.storageSet('khorda_lastext:' + this.company.id, this.today());
+        this.updateReminder();
         return { hash, verified: false, where: 'تم التنزيل في مجلد التنزيلات باسم: ' + folder };
       } finally {
         this.loading = false; this.loadingText = '';
@@ -3173,10 +3621,16 @@ function scrapApp() {
       this.restoreW.show = false;
       this.notify('تم استرجاع النسخة بنجاح');
       await this.fetchData();
+      this.refreshSnaps();
     },
 
     /* ---------- الطباعة ---------- */
     printHtml(title, body) {
+      if (this.isNative && this.fsPlugin) {
+        const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${this.escape(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:16px;max-width:800px;margin:auto;color:#111}h2,h3{margin:4px 0;text-align:center}table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{border:1px solid #999;padding:6px;text-align:center}.muted{color:#555;font-size:12px;text-align:center}.total{font-size:18px;font-weight:bold}.sign{display:flex;justify-content:space-between;margin-top:40px}</style></head><body>${body}</body></html>`;
+        this.saveFile('prints/' + this.safeName(title) + '-' + Date.now() + '.html', new Blob([html], { type: 'text/html' }), true);
+        return;
+      }
       const w = window.open('', '_blank');
       if (!w) return this.notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
       w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${this.escape(title)}</title>
@@ -3296,7 +3750,7 @@ function scrapApp() {
 }
 </script>
 <script>
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
 </script>
