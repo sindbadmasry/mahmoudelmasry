@@ -5,5 +5,7 @@
  * مثال: '1234567890-abc123.apps.googleusercontent.com'
  */
 window.KHORDA_CONFIG = Object.assign({
+  // مزامنة النسخ مع Google Drive (مخفية حالياً، والنسخ الاحتياطي على الجهاز فقط)
+  enableDriveSync: false,
   googleClientId: ''
 }, window.KHORDA_CONFIG || {});
