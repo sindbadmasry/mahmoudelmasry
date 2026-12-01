@@ -1,7 +1,7 @@
 // Service Worker - مخزن الخردة
 // الشبكة أولاً للصفحة (حتى تظهر التحديثات فوراً) مع الرجوع للكاش عند انقطاع الإنترنت.
 // طلبات Google Apps Script لا تُخزن أبداً.
-const CACHE_NAME = 'scrap-v3';
+const CACHE_NAME = 'scrap-v4';
 const PRECACHE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png'];
 
 self.addEventListener('install', event => {

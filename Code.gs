@@ -5,8 +5,7 @@
  * 1) أنشئ Google Sheet جديد  ->  Extensions  ->  Apps Script
  * 2) امسح الكود الموجود والصق هذا الملف بالكامل ثم احفظ.
  * 3) إنشاء الجداول: من شريط الأدوات اختر الدالة  setup  ثم اضغط Run (▶) ووافق على الصلاحيات.
- *    (أو من الشيت نفسه: قائمة "مخزن الخردة" ← "إنشاء / تحديث الجداول")
- *    ملاحظة: الجداول تُنشأ تلقائياً أيضاً مع أول طلب من التطبيق.
+ *    (مهم بعد كل تحديث للكود: شغّل setup مرة واحدة حتى توافق على أي صلاحيات جديدة مثل Google Drive)
  * 4) Deploy -> New deployment -> Web app
  *      Execute as: Me
  *      Who has access: Anyone
@@ -17,14 +16,14 @@
  * الشيتات والأعمدة الجديدة تُنشأ تلقائياً، والبيانات القديمة تُرحَّل تلقائياً.
  */
 
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '4';
 
 const SHEETS = {
   Warehouses:    ['ID', 'Name', 'Location', 'Cashbox_ID', 'Notes', 'Created_At'],
   Cashboxes:     ['ID', 'Name', 'Warehouse_ID', 'Is_General', 'Opening_Balance', 'Notes', 'Created_At'],
   Materials:     ['ID', 'Name', 'Unit', 'Buy_Price', 'Sell_Price', 'Stock', 'Avg_Cost', 'Min_Stock', 'Notes', 'Created_At', 'Category', 'Packages'],
   Stock:         ['Material_ID', 'Warehouse_ID', 'Qty'],
-  Transactions:  ['ID', 'Date', 'Type', 'Party', 'Material_ID', 'Material_Name', 'Gross', 'Tare', 'Qty', 'Unit_Price', 'Total', 'Paid', 'Cost_Total', 'Notes', 'User', 'Warehouse_ID', 'Cashbox_ID', 'Advance_Holder', 'Pack_Name', 'Pack_Factor', 'Pack_Qty', 'Edited_By', 'Edited_At'],
+  Transactions:  ['ID', 'Date', 'Type', 'Party', 'Material_ID', 'Material_Name', 'Gross', 'Tare', 'Qty', 'Unit_Price', 'Total', 'Paid', 'Cost_Total', 'Notes', 'User', 'Warehouse_ID', 'Cashbox_ID', 'Advance_Holder', 'Pack_Name', 'Pack_Factor', 'Pack_Qty', 'Edited_By', 'Edited_At', 'Invoice_ID', 'Truck_No', 'Driver', 'Photos'],
   StockMoves:    ['ID', 'Date', 'Type', 'Material_ID', 'Material_Name', 'From_Warehouse', 'To_Warehouse', 'Qty_Sent', 'Qty_Received', 'Waste_Qty', 'Cost_Value', 'Notes', 'User', 'Pack_Name', 'Pack_Factor', 'Edited_By', 'Edited_At'],
   Payments:      ['ID', 'Date', 'Party', 'Type', 'Amount', 'Notes', 'User', 'Cashbox_ID', 'Advance_Holder', 'Edited_By', 'Edited_At'],
   Expenses:      ['ID', 'Date', 'Description', 'Amount', 'Notes', 'User', 'Cashbox_ID', 'Advance_Holder', 'Warehouse_ID', 'Category', 'Edited_By', 'Edited_At'],
@@ -32,44 +31,57 @@ const SHEETS = {
   CashTransfers: ['ID', 'Date', 'From_Cashbox', 'To_Cashbox', 'Amount', 'Notes', 'User', 'Edited_By', 'Edited_At'],
   Workers:       ['ID', 'Name', 'Job', 'Warehouse_ID', 'Phone', 'Pay_Type', 'Rate', 'Active', 'Opening_Balance', 'Notes', 'Created_At'],
   WorkerTx:      ['ID', 'Date', 'Worker_ID', 'Type', 'Period', 'Days', 'Gross', 'Amount', 'Cashbox_ID', 'Advance_Holder', 'Warehouse_ID', 'Notes', 'User', 'Edited_By', 'Edited_At'],
+  Attendance:    ['ID', 'Date', 'Worker_ID', 'Status', 'User'],
   Parties:       ['ID', 'Name', 'Phone', 'Kind', 'Notes', 'Created_At', 'Opening_Balance'],
+  Prices:        ['ID', 'Date', 'Material_ID', 'Buy_Price', 'Sell_Price', 'User'],
   Periods:       ['ID', 'Closed_At', 'Cutoff', 'Summary', 'User'],
-  Users:         ['Username', 'Password_Hash', 'Role', 'Created_At'],
+  AuditLog:      ['ID', 'Date', 'User', 'Action', 'Sheet', 'Record_ID', 'Old', 'New'],
+  Requests:      ['Ref', 'Date', 'Action', 'User'],
+  Users:         ['Username', 'Password_Hash', 'Role', 'Created_At', 'Warehouse_ID'],
   Settings:      ['Key', 'Value']
 };
 
 /** الجداول التي تحتوي عمليات بتاريخ (تُمسح عند إقفال الفترة) */
-const PERIOD_SHEETS = ['Transactions', 'StockMoves', 'Payments', 'Expenses', 'Advances', 'CashTransfers', 'WorkerTx'];
+const PERIOD_SHEETS = ['Transactions', 'StockMoves', 'Payments', 'Expenses', 'Advances', 'CashTransfers', 'WorkerTx', 'Attendance'];
 const DATE_COLS = ['Date', 'Created_At', 'Edited_At', 'Closed_At', 'Cutoff'];
+const READ_ACTIONS = ['ping', 'login', 'getAllData', 'exportAll', 'requestCode', 'getAudit'];
 const TOKEN_DAYS = 30;
+const STATUS_DAYS = { 'حاضر': 1, 'نصف يوم': 0.5, 'غائب': 0 };
 
-/* ====================== إنشاء الجداول (تشغيل يدوي) ====================== */
+/* ====================== تشغيل يدوي من المحرر ====================== */
 
 /**
- * شغّل هذه الدالة من محرر Apps Script (اخترها من القائمة ثم Run) لإنشاء كل الجداول.
- * آمنة للتشغيل أكثر من مرة: لا تمسح أي بيانات، فقط تنشئ الناقص وتضيف الأعمدة الجديدة.
+ * شغّل هذه الدالة من محرر Apps Script (اخترها من القائمة ثم Run) لإنشاء كل الجداول
+ * والموافقة على الصلاحيات. آمنة للتشغيل أكثر من مرة: لا تمسح أي بيانات.
  */
 function setup() {
   PropertiesService.getScriptProperties().deleteProperty('SCHEMA_VERSION');
   setup_();
   const ss = ss_();
   removeDefaultSheet_(ss);
+  try { DriveApp.getRootFolder(); } catch (e) { /* لطلب صلاحية Drive */ }
   const msg = 'تم إنشاء الجداول بنجاح (' + Object.keys(SHEETS).length + ' جدول)\nالشيت: ' + ss.getUrl() + '\nالدخول: admin / admin';
   Logger.log(msg);
   return msg;
 }
 
-/** قائمة داخل الشيت */
+/** النسخ الاحتياطي اليومي على Google Drive (يُشغّل تلقائياً بالجدولة) */
+function dailyBackup() {
+  resetCache_();
+  setup_();
+  return driveBackup_('تلقائي');
+}
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('مخزن الخردة')
     .addItem('إنشاء / تحديث الجداول', 'setupFromMenu')
+    .addItem('نسخة احتياطية على Drive الآن', 'backupFromMenu')
     .addToUi();
 }
 
-function setupFromMenu() {
-  SpreadsheetApp.getUi().alert(setup());
-}
+function setupFromMenu() { SpreadsheetApp.getUi().alert(setup()); }
+function backupFromMenu() { const r = dailyBackup(); SpreadsheetApp.getUi().alert('تم حفظ النسخة: ' + r.name); }
 
 function removeDefaultSheet_(ss) {
   ss.getSheets().forEach(sh => {
@@ -88,6 +100,7 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  resetCache_();
   let req;
   try {
     req = JSON.parse(e.postData.contents || '{}');
@@ -113,58 +126,80 @@ function doPost(e) {
     const user = verifyToken_(req.token);
     if (!user) return json_({ success: false, error: 'انتهت الجلسة، سجّل الدخول مرة أخرى', authError: true });
 
+    const isWrite = READ_ACTIONS.indexOf(action) < 0;
+    // منع تكرار نفس العملية (مثلاً عند إعادة الإرسال بعد انقطاع الإنترنت)
+    const ref = clean_(req.ref);
+    if (isWrite && ref && readSheet_('Requests').some(r => r.Ref === ref)) {
+      const dup = { success: true, duplicate: true };
+      if (req.withData) dup.data = getAllData_(user);
+      return json_(dup);
+    }
+
     const admin = fn => () => { requireAdmin_(user); return fn(); };
-    // الإضافة متاحة للجميع، التعديل (وجود ID) للمدير فقط
     const addOrAdminEdit = fn => () => { if (data.ID) requireAdmin_(user); return fn(); };
 
     const handlers = {
       getAllData:         () => getAllData_(user),
-      // الأصناف والمخازن والخزائن
-      saveMaterial:       admin(() => saveMaterial_(data)),
-      deleteMaterial:     admin(() => deleteMaterial_(data)),
+      // الأصناف والأسعار والمخازن والخزائن
+      saveMaterial:       admin(() => saveMaterial_(data, user)),
+      deleteMaterial:     admin(() => deleteMaterial_(data, user)),
+      savePrices:         admin(() => savePrices_(data, user)),
       saveWarehouse:      admin(() => saveWarehouse_(data)),
-      deleteWarehouse:    admin(() => deleteWarehouse_(data)),
+      deleteWarehouse:    admin(() => deleteWarehouse_(data, user)),
       saveCashbox:        admin(() => saveCashbox_(data)),
-      deleteCashbox:      admin(() => deleteCashbox_(data)),
-      // البيع والشراء
-      saveTransaction:    addOrAdminEdit(() => saveTransaction_(data, user)),
-      deleteTransaction:  admin(() => deleteTransaction_(data)),
+      deleteCashbox:      admin(() => deleteCashbox_(data, user)),
+      // فواتير البيع والشراء
+      saveInvoice:        addOrAdminEdit(() => saveInvoice_(data, user)),
+      saveTransaction:    addOrAdminEdit(() => saveInvoice_(singleLine_(data), user)),
+      deleteInvoice:      admin(() => deleteInvoice_(data.id, user)),
+      deleteTransaction:  admin(() => deleteInvoice_(data.id, user)),
+      uploadPhoto:        () => uploadPhoto_(data, user),
       // نقل / هالك / جرد
       saveStockMove:      addOrAdminEdit(() => { if (data.Type === 'جرد') requireAdmin_(user); return saveStockMove_(data, user); }),
-      deleteStockMove:    admin(() => deleteStockMove_(data)),
+      deleteStockMove:    admin(() => deleteStockMove_(data, user)),
       // النقدية
       savePayment:        addOrAdminEdit(() => savePayment_(data, user)),
-      deletePayment:      admin(() => deleteById_('Payments', data.id)),
+      deletePayment:      admin(() => deleteById_('Payments', data.id, user)),
       saveExpense:        addOrAdminEdit(() => saveExpense_(data, user)),
-      deleteExpense:      admin(() => deleteById_('Expenses', data.id)),
+      deleteExpense:      admin(() => deleteById_('Expenses', data.id, user)),
       saveCashTransfer:   addOrAdminEdit(() => saveCashTransfer_(data, user)),
-      deleteCashTransfer: admin(() => deleteById_('CashTransfers', data.id)),
+      deleteCashTransfer: admin(() => deleteById_('CashTransfers', data.id, user)),
       saveAdvance:        addOrAdminEdit(() => { if (data.Type === 'صرف') requireAdmin_(user); return saveAdvance_(data, user); }),
-      deleteAdvance:      admin(() => deleteById_('Advances', data.id)),
-      // العمال والرواتب
+      deleteAdvance:      admin(() => deleteById_('Advances', data.id, user)),
+      // العمال والرواتب والحضور
       saveWorker:         admin(() => saveWorker_(data)),
-      deleteWorker:       admin(() => deleteWorker_(data)),
+      deleteWorker:       admin(() => deleteWorker_(data, user)),
       saveWorkerTx:       addOrAdminEdit(() => { if (data.Type !== 'سلفة') requireAdmin_(user); return saveWorkerTx_(data, user); }),
-      deleteWorkerTx:     admin(() => deleteById_('WorkerTx', data.id)),
+      deleteWorkerTx:     admin(() => deleteById_('WorkerTx', data.id, user)),
       payPayroll:         admin(() => payPayroll_(data, user)),
+      saveAttendance:     () => saveAttendance_(data, user),
       // العملاء والموردين
       saveParty:          () => saveParty_(data),
-      deleteParty:        admin(() => deleteById_('Parties', data.id)),
-      // النسخ الاحتياطي والإقفال
+      deleteParty:        admin(() => deleteById_('Parties', data.id, user)),
+      // النسخ الاحتياطي والإقفال والسجل
       exportAll:          admin(() => exportAll_()),
       requestCode:        admin(() => requestCode_(data, user)),
       closePeriod:        admin(() => closePeriod_(data, user)),
       restoreAll:         admin(() => restoreAll_(data, user)),
+      backupToDrive:      admin(() => driveBackup_('يدوي - ' + user.username)),
+      setAutoBackup:      admin(() => setAutoBackup_(data)),
+      getAudit:           admin(() => getAudit_(data)),
       // الإعدادات والمستخدمين
       saveSetting:        admin(() => saveSetting_(data.key, data.value)),
       addUser:            admin(() => addUser_(data)),
+      updateUser:         admin(() => updateUser_(data, user)),
       deleteUser:         admin(() => deleteUser_(data, user)),
       changePassword:     () => changePassword_(data, user)
     };
 
     const fn = handlers[action];
     if (!fn) return json_({ success: false, error: 'إجراء غير معروف: ' + action });
-    return json_(fn());
+    const result = fn();
+    if (isWrite && result && result.success) {
+      if (ref) rememberRequest_(ref, action, user);
+      if (req.withData) result.data = getAllData_(user);
+    }
+    return json_(result);
   } catch (err) {
     return json_({ success: false, error: String(err.message || err) });
   } finally {
@@ -172,17 +207,16 @@ function doPost(e) {
   }
 }
 
-/* ====================== أدوات عامة ====================== */
+/* ====================== أدوات عامة + ذاكرة مؤقتة لكل طلب ====================== */
+
+let CACHE_ = {}, HEAD_ = {};
+function resetCache_() { CACHE_ = {}; HEAD_ = {}; }
+function invalidate_(name) { delete CACHE_[name]; }
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/**
- * الشيت المستخدم كقاعدة بيانات:
- * - لو السكريبت مربوط بشيت (Extensions -> Apps Script) يستخدم نفس الشيت.
- * - لو السكريبت مستقل (script.google.com) ينشئ شيت جديد مرة واحدة ويحفظ رقمه.
- */
 let SS_CACHE_ = null;
 function ss_() {
   if (SS_CACHE_) return SS_CACHE_;
@@ -207,11 +241,12 @@ function sheet_(name) {
 }
 
 function headers_(name) {
+  if (HEAD_[name]) return HEAD_[name];
   const sh = sheet_(name);
-  return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  HEAD_[name] = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  return HEAD_[name];
 }
 
-/** يحوّل نصوص التاريخ إلى تواريخ حقيقية في أعمدة التاريخ */
 function cell_(h, v) {
   if (v === undefined || v === null) return '';
   if (DATE_COLS.indexOf(h) >= 0 && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) {
@@ -221,28 +256,33 @@ function cell_(h, v) {
   return v;
 }
 
+/** يقرأ الجدول مرة واحدة لكل طلب (يُعاد قراءته بعد أي كتابة) */
 function readSheet_(name) {
+  if (CACHE_[name]) return CACHE_[name];
   const values = sheet_(name).getDataRange().getValues();
-  if (values.length < 2) return [];
-  const headers = values[0];
   const out = [];
-  values.slice(1).forEach((row, i) => {
-    if (row.every(v => v === '' || v === null)) return;
-    const obj = { _row: i + 2 };
-    headers.forEach((h, j) => {
-      if (!h) return;
-      let v = row[j];
-      if (v instanceof Date) v = v.toISOString();
-      obj[h] = v;
+  if (values.length >= 2) {
+    const headers = values[0];
+    values.slice(1).forEach((row, i) => {
+      if (row.every(v => v === '' || v === null)) return;
+      const obj = { _row: i + 2 };
+      headers.forEach((h, j) => {
+        if (!h) return;
+        let v = row[j];
+        if (v instanceof Date) v = v.toISOString();
+        obj[h] = v;
+      });
+      out.push(obj);
     });
-    out.push(obj);
-  });
+  }
+  CACHE_[name] = out;
   return out;
 }
 
 function appendObj_(name, obj) {
   const headers = headers_(name);
   sheet_(name).appendRow(headers.map(h => cell_(h, obj[h])));
+  invalidate_(name);
 }
 
 function updateRow_(name, rowNum, obj) {
@@ -250,9 +290,14 @@ function updateRow_(name, rowNum, obj) {
   const range = sheet_(name).getRange(rowNum, 1, 1, headers.length);
   const current = range.getValues()[0];
   range.setValues([headers.map((h, j) => obj[h] === undefined ? current[j] : cell_(h, obj[h]))]);
+  invalidate_(name);
 }
 
-/** يستبدل كل صفوف البيانات في الجدول بالصفوف المعطاة (يبقي صف العناوين) */
+function deleteRow_(name, rowNum) {
+  sheet_(name).deleteRow(rowNum);
+  invalidate_(name);
+}
+
 function rewriteRows_(name, rows) {
   const sh = sheet_(name);
   const headers = headers_(name);
@@ -261,6 +306,7 @@ function rewriteRows_(name, rows) {
   if (rows.length) {
     sh.getRange(2, 1, rows.length, headers.length).setValues(rows.map(o => headers.map(h => cell_(h, o[h]))));
   }
+  invalidate_(name);
 }
 
 function findById_(name, id, key) {
@@ -268,10 +314,11 @@ function findById_(name, id, key) {
   return readSheet_(name).find(r => String(r[key]) === String(id));
 }
 
-function deleteById_(name, id) {
+function deleteById_(name, id, user) {
   const row = findById_(name, id);
   if (!row) throw new Error('السجل غير موجود');
-  sheet_(name).deleteRow(row._row);
+  if (user) audit_(user, 'حذف', name, id, row, null);
+  deleteRow_(name, row._row);
   return { success: true };
 }
 
@@ -299,13 +346,51 @@ function dateOf_(v) {
   return isNaN(d) ? new Date() : d;
 }
 
-/** حقول التعديل: رقم السجل، المستخدم الأصلي، ومن عدّل */
+/** يوم بدون وقت (منتصف اليوم لتفادي فروق التوقيت) */
+function dayOf_(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean_(v));
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  return dateOf_(v);
+}
+
+function tz_() {
+  try { return Session.getScriptTimeZone() || 'GMT'; } catch (e) { return 'GMT'; }
+}
+
 function stamp_(obj, opts, prefix, user) {
   opts = opts || {};
   obj.ID = opts.id || newId_(prefix);
   obj.User = opts.user || user.username;
   if (opts.editedBy) { obj.Edited_By = opts.editedBy; obj.Edited_At = opts.editedAt || new Date(); }
   return obj;
+}
+
+function rememberRequest_(ref, action, user) {
+  appendObj_('Requests', { Ref: ref, Date: new Date(), Action: action, User: user.username });
+  const rows = readSheet_('Requests');
+  if (rows.length > 3000) rewriteRows_('Requests', rows.slice(-1500));
+}
+
+/* ====================== سجل التعديلات والحذف ====================== */
+
+function plain_(o) {
+  if (!o) return '';
+  if (Array.isArray(o)) return JSON.stringify(o.map(x => plain_(x) ? JSON.parse(plain_(x)) : null));
+  const c = {};
+  Object.keys(o).forEach(k => { if (k !== '_row' && o[k] !== '' && o[k] !== undefined && o[k] !== null) c[k] = o[k] instanceof Date ? o[k].toISOString() : o[k]; });
+  return JSON.stringify(c);
+}
+
+function audit_(user, action, sheetName, recordId, oldObj, newObj) {
+  appendObj_('AuditLog', {
+    ID: newId_('LOG'), Date: new Date(), User: user.username, Action: action, Sheet: sheetName,
+    Record_ID: String(recordId || ''), Old: plain_(oldObj).slice(0, 45000), New: plain_(newObj).slice(0, 45000)
+  });
+}
+
+function getAudit_(data) {
+  const limit = Math.min(num_(data.limit) || 300, 2000);
+  return { success: true, rows: strip_(readSheet_('AuditLog').slice(-limit).reverse()) };
 }
 
 /* ====================== التهيئة والترحيل ====================== */
@@ -333,6 +418,7 @@ function setup_() {
       sh.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
     }
   });
+  resetCache_();
 
   if (sheet_('Users').getLastRow() < 2) {
     appendObj_('Users', { Username: 'admin', Password_Hash: hash_('admin'), Role: 'admin', Created_At: new Date() });
@@ -369,7 +455,7 @@ function generalCashboxId_() {
   return g ? g.ID : '';
 }
 
-/* ====================== المصادقة ====================== */
+/* ====================== المصادقة والصلاحيات ====================== */
 
 function hash_(text) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'scrap::' + text, Utilities.Charset.UTF_8);
@@ -398,11 +484,33 @@ function verifyToken_(token) {
   if (!data.e || data.e < Date.now()) return null;
   const u = findById_('Users', data.u, 'Username');
   if (!u) return null;
-  return { username: String(u.Username), role: u.Role };
+  return { username: String(u.Username), role: u.Role, warehouse: clean_(u.Warehouse_ID) };
 }
 
 function requireAdmin_(user) {
   if (user.role !== 'admin') throw new Error('هذه العملية متاحة للمدير فقط');
+}
+
+/** المخازن المسموحة للمستخدم (null = كل المخازن) */
+function allowedWh_(user) {
+  return user.role === 'admin' || !user.warehouse ? null : [user.warehouse];
+}
+
+function checkWh_(user, whId) {
+  const allowed = allowedWh_(user);
+  if (allowed && allowed.indexOf(String(whId)) < 0) throw new Error('غير مسموح لك بالتعامل على هذا المخزن');
+}
+
+/** الموظف المقيّد بمخزن يتعامل على خزنة مخزنه فقط، أو على عهدته الشخصية */
+function checkMoney_(user, money) {
+  const allowed = allowedWh_(user);
+  if (!allowed) return;
+  if (money.Advance_Holder) {
+    if (money.Advance_Holder !== user.username) throw new Error('يمكنك الصرف من عهدتك الشخصية فقط');
+    return;
+  }
+  const cb = findById_('Cashboxes', money.Cashbox_ID);
+  if (!cb || allowed.indexOf(String(cb.Warehouse_ID)) < 0) throw new Error('غير مسموح لك بالتعامل على هذه الخزنة');
 }
 
 function login_(data) {
@@ -410,7 +518,7 @@ function login_(data) {
   if (!u || u.Password_Hash !== hash_(clean_(data.password))) {
     return { success: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
   }
-  return { success: true, user: { username: String(u.Username), role: u.Role }, token: makeToken_(String(u.Username), u.Role) };
+  return { success: true, user: { username: String(u.Username), role: u.Role, warehouse: clean_(u.Warehouse_ID) }, token: makeToken_(String(u.Username), u.Role) };
 }
 
 function addUser_(data) {
@@ -418,7 +526,19 @@ function addUser_(data) {
   const password = clean_(data.password);
   if (!username || !password) throw new Error('أدخل اسم المستخدم وكلمة المرور');
   if (findById_('Users', username, 'Username')) throw new Error('اسم المستخدم موجود بالفعل');
-  appendObj_('Users', { Username: username, Password_Hash: hash_(password), Role: data.role === 'admin' ? 'admin' : 'worker', Created_At: new Date() });
+  const role = data.role === 'admin' ? 'admin' : 'worker';
+  appendObj_('Users', { Username: username, Password_Hash: hash_(password), Role: role, Created_At: new Date(), Warehouse_ID: role === 'admin' ? '' : clean_(data.warehouse) });
+  return { success: true };
+}
+
+function updateUser_(data, user) {
+  const u = findById_('Users', data.username, 'Username');
+  if (!u) throw new Error('المستخدم غير موجود');
+  const role = data.role === 'admin' ? 'admin' : 'worker';
+  if (String(u.Username) === user.username && role !== 'admin') throw new Error('لا يمكنك إلغاء صلاحية المدير عن حسابك الحالي');
+  const obj = { Role: role, Warehouse_ID: role === 'admin' ? '' : clean_(data.warehouse) };
+  if (clean_(data.password)) obj.Password_Hash = hash_(clean_(data.password));
+  updateRow_('Users', u._row, obj);
   return { success: true };
 }
 
@@ -426,7 +546,8 @@ function deleteUser_(data, user) {
   if (clean_(data.username) === user.username) throw new Error('لا يمكنك حذف حسابك الحالي');
   const u = findById_('Users', data.username, 'Username');
   if (!u) throw new Error('المستخدم غير موجود');
-  sheet_('Users').deleteRow(u._row);
+  audit_(user, 'حذف', 'Users', u.Username, { Username: u.Username, Role: u.Role }, null);
+  deleteRow_('Users', u._row);
   return { success: true };
 }
 
@@ -440,17 +561,54 @@ function changePassword_(data, user) {
 
 /* ====================== جلب البيانات ====================== */
 
-function strip_(rows) {
-  return rows.map(r => { const o = Object.assign({}, r); delete o._row; return o; });
+function strip_(rows, drop) {
+  return rows.map(r => {
+    const o = Object.assign({}, r);
+    delete o._row;
+    (drop || []).forEach(k => delete o[k]);
+    return o;
+  });
 }
 
 function getAllData_(user) {
   const result = { success: true };
-  Object.keys(SHEETS).forEach(name => {
-    if (name === 'Users') return;
-    result[name] = strip_(readSheet_(name));
-  });
-  result.Users = readSheet_('Users').map(u => ({ Username: String(u.Username), Role: user.role === 'admin' ? u.Role : '' }));
+  if (user.role === 'admin') {
+    Object.keys(SHEETS).forEach(name => {
+      if (['Users', 'AuditLog', 'Requests'].indexOf(name) >= 0) return;
+      result[name] = strip_(readSheet_(name));
+    });
+    result.Users = readSheet_('Users').map(u => ({ Username: String(u.Username), Role: u.Role, Warehouse_ID: clean_(u.Warehouse_ID) }));
+    return result;
+  }
+
+  // الموظف: يرى بيانات مخزنه وعملياته فقط، بدون التكاليف والأرصدة
+  const allowed = allowedWh_(user);
+  const inWh = id => !allowed || allowed.indexOf(String(id)) >= 0;
+  const main = mainWarehouseId_();
+  const mine = r => String(r.User) === user.username || String(r.Advance_Holder || '') === user.username;
+  const cashboxes = readSheet_('Cashboxes').filter(c => !allowed || inWh(c.Warehouse_ID));
+  const workers = readSheet_('Workers').filter(w => inWh(w.Warehouse_ID));
+  const workerIds = workers.map(w => String(w.ID));
+
+  result.Warehouses = strip_(readSheet_('Warehouses'));
+  result.Cashboxes = strip_(cashboxes, ['Opening_Balance']);
+  result.Materials = strip_(readSheet_('Materials'), ['Avg_Cost']);
+  result.Stock = strip_(readSheet_('Stock'));
+  result.Transactions = strip_(readSheet_('Transactions').filter(t => inWh(t.Warehouse_ID || main)), ['Cost_Total']);
+  result.StockMoves = strip_(readSheet_('StockMoves').filter(m => inWh(m.From_Warehouse) || inWh(m.To_Warehouse)), ['Cost_Value']);
+  result.Payments = strip_(readSheet_('Payments').filter(mine));
+  result.Expenses = strip_(readSheet_('Expenses').filter(mine));
+  result.Advances = strip_(readSheet_('Advances').filter(a => String(a.User) === user.username || String(a.Holder) === user.username));
+  result.CashTransfers = strip_(readSheet_('CashTransfers').filter(mine));
+  result.Workers = strip_(workers, ['Rate', 'Opening_Balance']);
+  result.WorkerTx = strip_(readSheet_('WorkerTx').filter(mine), ['Gross']);
+  result.Attendance = strip_(readSheet_('Attendance').filter(a => workerIds.indexOf(String(a.Worker_ID)) >= 0));
+  result.Parties = strip_(readSheet_('Parties'), ['Opening_Balance']);
+  result.Prices = [];
+  result.Periods = [];
+  result.Settings = strip_(readSheet_('Settings').filter(s => ['Shop_Name', 'Shop_Phone'].indexOf(s.Key) >= 0));
+  result.Users = readSheet_('Users').map(u => ({ Username: String(u.Username) }));
+  result.limited = true;
   return result;
 }
 
@@ -478,16 +636,17 @@ function saveWarehouse_(data) {
   return { success: true, id: obj.ID };
 }
 
-function deleteWarehouse_(data) {
+function deleteWarehouse_(data, user) {
   const id = String(data.id);
   if (readSheet_('Warehouses').length <= 1) throw new Error('لا يمكن حذف آخر مخزن');
   if (readSheet_('Stock').some(s => String(s.Warehouse_ID) === id && Math.abs(num_(s.Qty)) > 0.0001)) throw new Error('المخزن به أرصدة، انقلها أولاً');
   const used = readSheet_('Transactions').some(t => String(t.Warehouse_ID) === id) ||
                readSheet_('StockMoves').some(m => String(m.From_Warehouse) === id || String(m.To_Warehouse) === id) ||
-               readSheet_('Workers').some(w => String(w.Warehouse_ID) === id);
-  if (used) throw new Error('لا يمكن حذف مخزن له حركات أو عمال مسجلين');
+               readSheet_('Workers').some(w => String(w.Warehouse_ID) === id) ||
+               readSheet_('Users').some(u => String(u.Warehouse_ID) === id);
+  if (used) throw new Error('لا يمكن حذف مخزن له حركات أو عمال أو مستخدمين مرتبطين به');
   readSheet_('Cashboxes').filter(c => String(c.Warehouse_ID) === id).forEach(c => updateRow_('Cashboxes', c._row, { Warehouse_ID: '' }));
-  return deleteById_('Warehouses', id);
+  return deleteById_('Warehouses', id, user);
 }
 
 function saveCashbox_(data) {
@@ -509,7 +668,7 @@ function saveCashbox_(data) {
   return { success: true, id: obj.ID };
 }
 
-function deleteCashbox_(data) {
+function deleteCashbox_(data, user) {
   const id = String(data.id);
   const cb = findById_('Cashboxes', id);
   if (!cb) throw new Error('الخزنة غير موجودة');
@@ -518,8 +677,7 @@ function deleteCashbox_(data) {
                readSheet_('CashTransfers').some(r => String(r.From_Cashbox) === id || String(r.To_Cashbox) === id);
   if (used) throw new Error('لا يمكن حذف خزنة لها حركات مسجلة');
   readSheet_('Warehouses').filter(w => String(w.Cashbox_ID) === id).forEach(w => updateRow_('Warehouses', w._row, { Cashbox_ID: '' }));
-  sheet_('Cashboxes').deleteRow(cb._row);
-  return { success: true };
+  return deleteById_('Cashboxes', id, user);
 }
 
 function resolveWarehouse_(id) {
@@ -529,7 +687,6 @@ function resolveWarehouse_(id) {
   return wh;
 }
 
-/** مصدر/وجهة النقدية: خزنة أو سلفة محاسب */
 function resolveMoney_(data, wh, allowAdvance) {
   const holder = allowAdvance ? clean_(data.Advance_Holder) : '';
   if (holder) return { Cashbox_ID: '', Advance_Holder: holder };
@@ -554,7 +711,7 @@ function adjustStock_(materialId, warehouseId, delta) {
   if (mat) updateRow_('Materials', mat._row, { Stock: round_(num_(mat.Stock) + delta) });
 }
 
-/* ====================== الأصناف والعبوات ====================== */
+/* ====================== الأصناف والعبوات والأسعار ====================== */
 
 function packages_(mat) {
   try {
@@ -563,7 +720,6 @@ function packages_(mat) {
   } catch (e) { return []; }
 }
 
-/** معامل التحويل: كم وحدة أساسية في العبوة */
 function packFactor_(mat, data) {
   const name = clean_(data.Pack_Name);
   if (!name) return 1;
@@ -576,7 +732,11 @@ function packFactor_(mat, data) {
   return f;
 }
 
-function saveMaterial_(data) {
+function logPrice_(materialId, buy, sell, user) {
+  appendObj_('Prices', { ID: newId_('PR'), Date: new Date(), Material_ID: materialId, Buy_Price: num_(buy), Sell_Price: num_(sell), User: user.username });
+}
+
+function saveMaterial_(data, user) {
   const name = clean_(data.Name);
   if (!name) throw new Error('أدخل اسم الصنف');
   const existing = data.ID ? findById_('Materials', data.ID) : null;
@@ -600,6 +760,7 @@ function saveMaterial_(data) {
     Packages: packs.length ? JSON.stringify(packs) : ''
   };
   if (existing) {
+    if (num_(existing.Buy_Price) !== obj.Buy_Price || num_(existing.Sell_Price) !== obj.Sell_Price) logPrice_(existing.ID, obj.Buy_Price, obj.Sell_Price, user);
     updateRow_('Materials', existing._row, obj);
     return { success: true, id: existing.ID };
   }
@@ -608,117 +769,175 @@ function saveMaterial_(data) {
   obj.Avg_Cost = num_(data.Buy_Price);
   obj.Created_At = new Date();
   appendObj_('Materials', obj);
+  logPrice_(obj.ID, obj.Buy_Price, obj.Sell_Price, user);
   const opening = num_(data.Stock);
   if (opening) adjustStock_(obj.ID, resolveWarehouse_(data.Warehouse_ID).ID, opening);
   return { success: true, id: obj.ID };
 }
 
-function deleteMaterial_(data) {
+/** لوحة أسعار اليوم: تحديث أسعار عدة أصناف مرة واحدة مع حفظ السجل */
+function savePrices_(data, user) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  let changed = 0;
+  items.forEach(it => {
+    const mat = findById_('Materials', it.Material_ID);
+    if (!mat) return;
+    const buy = num_(it.Buy_Price), sell = num_(it.Sell_Price);
+    if (buy < 0 || sell < 0) throw new Error('سعر غير صالح للصنف ' + mat.Name);
+    const oldBuy = num_(mat.Buy_Price), oldSell = num_(mat.Sell_Price);
+    if (buy === oldBuy && sell === oldSell) return;
+    const upd = { Buy_Price: buy, Sell_Price: sell };
+    if (it.scalePacks) {
+      const packs = packages_(mat).map(p => ({
+        Name: p.Name, Factor: p.Factor,
+        Sell_Price: oldSell > 0 ? round_(num_(p.Sell_Price) * sell / oldSell, 2) : round_(sell * num_(p.Factor), 2),
+        Buy_Price: num_(p.Buy_Price) ? (oldBuy > 0 ? round_(num_(p.Buy_Price) * buy / oldBuy, 2) : round_(buy * num_(p.Factor), 2)) : 0
+      }));
+      if (packs.length) upd.Packages = JSON.stringify(packs);
+    }
+    updateRow_('Materials', mat._row, upd);
+    logPrice_(mat.ID, buy, sell, user);
+    changed++;
+  });
+  return { success: true, changed: changed };
+}
+
+function deleteMaterial_(data, user) {
   const id = String(data.id);
   if (readSheet_('Transactions').some(t => String(t.Material_ID) === id) || readSheet_('StockMoves').some(m => String(m.Material_ID) === id)) {
     throw new Error('لا يمكن حذف صنف له حركات مسجلة');
   }
-  readSheet_('Stock').filter(s => String(s.Material_ID) === id).reverse().forEach(s => sheet_('Stock').deleteRow(s._row));
-  return deleteById_('Materials', id);
+  readSheet_('Stock').filter(s => String(s.Material_ID) === id).reverse().forEach(s => deleteRow_('Stock', s._row));
+  return deleteById_('Materials', id, user);
 }
 
-/* ====================== التعديل مع التراجع عند الفشل ====================== */
+/* ====================== الفواتير (بيع / شراء متعددة الأصناف) ====================== */
 
-/**
- * تعديل سجل له أثر على المخزون: يلغي أثر القديم، يطبّق الجديد بنفس الرقم،
- * ولو فشل الجديد (مثلاً الكمية غير متاحة) يرجّع القديم كما كان.
- */
-function editWithRollback_(sheetName, data, user, removeFn, createFn, toInput) {
-  const old = findById_(sheetName, data.ID);
-  if (!old) throw new Error('السجل غير موجود (ربما تم إقفال فترته)');
-  removeFn(old);
+/** يحوّل طلب صنف واحد (الصيغة القديمة) إلى فاتورة بسطر واحد */
+function singleLine_(d) {
+  return {
+    ID: d.ID, Type: d.Type, Party: d.Party, Warehouse_ID: d.Warehouse_ID, Date: d.Date, Paid: d.Paid, Notes: d.Notes,
+    Cashbox_ID: d.Cashbox_ID, Advance_Holder: d.Advance_Holder, Truck_No: d.Truck_No, Driver: d.Driver, Photos: d.Photos,
+    lines: [{ Material_ID: d.Material_ID, Gross: d.Gross, Tare: d.Tare, Qty: d.Qty, Pack_Name: d.Pack_Name, Pack_Factor: d.Pack_Factor, Pack_Qty: d.Pack_Qty, Unit_Price: d.Unit_Price }]
+  };
+}
+
+function invoiceLines_(invId) {
+  return readSheet_('Transactions').filter(t => String(t.Invoice_ID || t.ID) === String(invId));
+}
+
+function invoiceInput_(lines) {
+  const h = lines[0];
+  return {
+    Type: h.Type, Party: h.Party, Warehouse_ID: h.Warehouse_ID, Date: h.Date, Notes: h.Notes,
+    Paid: round_(lines.reduce((s, l) => s + num_(l.Paid), 0), 2),
+    Cashbox_ID: h.Cashbox_ID, Advance_Holder: h.Advance_Holder, Truck_No: h.Truck_No, Driver: h.Driver, Photos: h.Photos,
+    lines: lines.map(l => ({ Material_ID: l.Material_ID, Gross: l.Gross, Tare: l.Tare, Qty: l.Qty, Pack_Name: l.Pack_Name, Pack_Factor: l.Pack_Factor, Pack_Qty: l.Pack_Qty, Unit_Price: l.Unit_Price }))
+  };
+}
+
+function saveInvoice_(data, user) {
+  if (!data.ID) return createInvoice_(data, user, {});
+  const old = invoiceLines_(data.ID);
+  if (!old.length) throw new Error('الفاتورة غير موجودة (ربما تم إقفال فترتها)');
+  const oldInput = invoiceInput_(old);
+  removeInvoiceLines_(old);
   try {
-    return createFn(data, user, { id: old.ID, user: old.User, editedBy: user.username });
+    const res = createInvoice_(data, user, { id: data.ID, user: old[0].User, editedBy: user.username });
+    audit_(user, 'تعديل', 'Transactions', data.ID, old, invoiceLines_(data.ID));
+    return res;
   } catch (e) {
-    createFn(toInput(old), { username: old.User }, { id: old.ID, user: old.User, editedBy: old.Edited_By, editedAt: old.Edited_At });
+    createInvoice_(oldInput, { username: old[0].User, role: 'admin' }, { id: data.ID, user: old[0].User, editedBy: old[0].Edited_By, editedAt: old[0].Edited_At });
     throw e;
   }
 }
 
-/* ====================== الحركات (شراء / بيع) ====================== */
-
-function saveTransaction_(data, user) {
-  if (data.ID) return editWithRollback_('Transactions', data, user, removeTransaction_, createTransaction_, txInput_);
-  return createTransaction_(data, user, {});
-}
-
-function txInput_(t) {
-  return {
-    Type: t.Type, Party: t.Party, Material_ID: t.Material_ID, Warehouse_ID: t.Warehouse_ID,
-    Gross: t.Gross, Tare: t.Tare, Qty: t.Qty, Pack_Name: t.Pack_Name, Pack_Factor: t.Pack_Factor, Pack_Qty: t.Pack_Qty,
-    Unit_Price: t.Unit_Price, Paid: t.Paid, Date: t.Date, Notes: t.Notes, Cashbox_ID: t.Cashbox_ID, Advance_Holder: t.Advance_Holder
-  };
-}
-
-function createTransaction_(data, user, opts) {
+function createInvoice_(data, user, opts) {
   const type = data.Type === 'بيع' ? 'بيع' : 'شراء';
-  const mat = findById_('Materials', data.Material_ID);
-  if (!mat) throw new Error('اختر الصنف');
   const wh = resolveWarehouse_(data.Warehouse_ID);
-  const packName = clean_(data.Pack_Name);
-  const factor = packFactor_(mat, data);
+  checkWh_(user, wh.ID);
+  const rawLines = Array.isArray(data.lines) ? data.lines : [];
+  if (!rawLines.length) throw new Error('أضف صنفاً واحداً على الأقل');
 
-  const gross = packName ? 0 : num_(data.Gross);
-  const tare = packName ? 0 : num_(data.Tare);
-  const unitsQty = packName ? num_(data.Pack_Qty) : (gross > 0 ? gross - tare : num_(data.Qty));
-  const qty = round_(unitsQty * factor);
-  if (qty <= 0) throw new Error('الكمية / الوزن الصافي يجب أن يكون أكبر من صفر');
-
-  const price = num_(data.Unit_Price);
-  if (price < 0) throw new Error('السعر غير صالح');
-  const total = round_(unitsQty * price, 2);
-  const paid = data.Paid === '' || data.Paid === undefined || data.Paid === null ? total : round_(num_(data.Paid), 2);
-  const money = resolveMoney_(data, wh, type === 'شراء');
-
-  const totalStock = num_(mat.Stock);
-  const avg = num_(mat.Avg_Cost) || num_(mat.Buy_Price);
-  let costTotal;
-  if (type === 'شراء') {
-    const base = Math.max(totalStock, 0);
-    updateRow_('Materials', mat._row, { Avg_Cost: round_((base * avg + total) / (base + qty), 4), Buy_Price: round_(price / factor, 4) });
-    costTotal = total;
-    adjustStock_(mat.ID, wh.ID, qty);
-  } else {
-    const available = stockQty_(mat.ID, wh.ID);
-    if (qty > available + 0.0001) throw new Error('المتاح من ' + mat.Name + ' في ' + wh.Name + ' هو ' + available + ' ' + mat.Unit + ' فقط');
-    costTotal = round_(qty * avg, 2);
-    adjustStock_(mat.ID, wh.ID, -qty);
+  // 1) حساب وتحقق كل السطور قبل أي كتابة
+  const lines = rawLines.map((l, i) => {
+    const mat = findById_('Materials', l.Material_ID);
+    if (!mat) throw new Error('اختر الصنف في السطر ' + (i + 1));
+    const packName = clean_(l.Pack_Name);
+    const factor = packFactor_(mat, l);
+    const gross = packName ? 0 : num_(l.Gross);
+    const tare = packName ? 0 : num_(l.Tare);
+    const units = packName ? num_(l.Pack_Qty) : (gross > 0 ? gross - tare : num_(l.Qty));
+    const qty = round_(units * factor);
+    if (qty <= 0) throw new Error('الكمية في السطر ' + (i + 1) + ' (' + mat.Name + ') يجب أن تكون أكبر من صفر');
+    const price = num_(l.Unit_Price);
+    if (price < 0) throw new Error('السعر غير صالح في السطر ' + (i + 1));
+    return { mat: mat, packName: packName, factor: factor, gross: gross, tare: tare, units: units, qty: qty, price: price, total: round_(units * price, 2) };
+  });
+  if (type === 'بيع') {
+    const need = {};
+    lines.forEach(l => { need[l.mat.ID] = (need[l.mat.ID] || 0) + l.qty; });
+    Object.keys(need).forEach(id => {
+      const available = stockQty_(id, wh.ID);
+      if (need[id] > available + 0.0001) {
+        const m = findById_('Materials', id);
+        throw new Error('المتاح من ' + m.Name + ' في ' + wh.Name + ' هو ' + available + ' ' + m.Unit + ' فقط');
+      }
+    });
   }
-
+  const total = round_(lines.reduce((s, l) => s + l.total, 0), 2);
+  const paid = data.Paid === '' || data.Paid === undefined || data.Paid === null ? total : round_(num_(data.Paid), 2);
+  if (paid < 0) throw new Error('المدفوع غير صالح');
+  if (paid > total + 0.001) throw new Error('المدفوع أكبر من إجمالي الفاتورة');
+  const money = resolveMoney_(data, wh, type === 'شراء');
+  checkMoney_(user, money);
   const party = clean_(data.Party) || (type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي');
   ensureParty_(party, type === 'شراء' ? 'مورد' : 'عميل');
 
-  const obj = stamp_({
-    Date: dateOf_(data.Date),
-    Type: type,
-    Party: party,
-    Material_ID: mat.ID,
-    Material_Name: mat.Name,
-    Gross: gross || '',
-    Tare: gross ? tare : '',
-    Qty: qty,
-    Unit_Price: price,
-    Total: total,
-    Paid: paid,
-    Cost_Total: costTotal,
-    Notes: clean_(data.Notes),
-    Warehouse_ID: wh.ID,
-    Cashbox_ID: money.Cashbox_ID,
-    Advance_Holder: money.Advance_Holder,
-    Pack_Name: packName,
-    Pack_Factor: packName ? factor : '',
-    Pack_Qty: packName ? unitsQty : ''
-  }, opts, type === 'شراء' ? 'P' : 'S', user);
-  appendObj_('Transactions', obj);
-  return { success: true, id: obj.ID };
+  // توزيع المدفوع على السطور بنسبة قيمتها
+  let left = paid;
+  lines.forEach((l, i) => {
+    l.paid = i === lines.length - 1 ? round_(left, 2) : (total > 0 ? round_(paid * l.total / total, 2) : 0);
+    left -= l.paid;
+  });
+
+  const invId = opts.id || newId_(type === 'شراء' ? 'P' : 'S');
+  const date = dateOf_(data.Date);
+  const created = [];
+  try {
+    lines.forEach((l, i) => {
+      const mat = findById_('Materials', l.mat.ID);
+      const avg = num_(mat.Avg_Cost) || num_(mat.Buy_Price);
+      let costTotal;
+      if (type === 'شراء') {
+        const base = Math.max(num_(mat.Stock), 0);
+        updateRow_('Materials', mat._row, { Avg_Cost: round_((base * avg + l.total) / (base + l.qty), 4), Buy_Price: round_(l.price / l.factor, 4) });
+        costTotal = l.total;
+        adjustStock_(mat.ID, wh.ID, l.qty);
+      } else {
+        costTotal = round_(l.qty * avg, 2);
+        adjustStock_(mat.ID, wh.ID, -l.qty);
+      }
+      const obj = {
+        ID: invId + '-' + (i + 1), Invoice_ID: invId, Date: date, Type: type, Party: party,
+        Material_ID: mat.ID, Material_Name: mat.Name, Gross: l.gross || '', Tare: l.gross ? l.tare : '',
+        Qty: l.qty, Unit_Price: l.price, Total: l.total, Paid: l.paid, Cost_Total: costTotal, Notes: clean_(data.Notes),
+        User: opts.user || user.username, Warehouse_ID: wh.ID, Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder,
+        Pack_Name: l.packName, Pack_Factor: l.packName ? l.factor : '', Pack_Qty: l.packName ? l.units : '',
+        Truck_No: clean_(data.Truck_No), Driver: clean_(data.Driver), Photos: clean_(data.Photos)
+      };
+      if (opts.editedBy) { obj.Edited_By = opts.editedBy; obj.Edited_At = opts.editedAt || new Date(); }
+      appendObj_('Transactions', obj);
+      created.push(obj);
+    });
+  } catch (e) {
+    removeInvoiceLines_(created.map(c => findById_('Transactions', c.ID)).filter(Boolean));
+    throw e;
+  }
+  return { success: true, id: invId, total: total };
 }
 
-function removeTransaction_(t) {
+function removeTransactionLine_(t) {
   const whId = clean_(t.Warehouse_ID) || mainWarehouseId_();
   const mat = findById_('Materials', t.Material_ID);
   const qty = num_(t.Qty);
@@ -735,17 +954,52 @@ function removeTransaction_(t) {
       adjustStock_(mat.ID, whId, qty);
     }
   }
-  sheet_('Transactions').deleteRow(findById_('Transactions', t.ID)._row);
+  deleteRow_('Transactions', findById_('Transactions', t.ID)._row);
 }
 
-function deleteTransaction_(data) {
-  const t = findById_('Transactions', data.id);
-  if (!t) throw new Error('الحركة غير موجودة');
-  removeTransaction_(t);
+function removeInvoiceLines_(lines) {
+  lines.slice().reverse().forEach(l => removeTransactionLine_(l));
+}
+
+function deleteInvoice_(id, user) {
+  let lines = invoiceLines_(id);
+  if (!lines.length) {
+    const t = findById_('Transactions', id);
+    if (t) lines = invoiceLines_(t.Invoice_ID || t.ID);
+  }
+  if (!lines.length) throw new Error('الفاتورة غير موجودة');
+  audit_(user, 'حذف', 'Transactions', lines[0].Invoice_ID || lines[0].ID, lines, null);
+  removeInvoiceLines_(lines);
   return { success: true };
 }
 
+/** رفع صورة (عربية / بضاعة) إلى Google Drive */
+function uploadPhoto_(data, user) {
+  const b64 = clean_(data.data).replace(/^data:[^,]+,/, '');
+  if (!b64) throw new Error('لا توجد صورة');
+  if (b64.length > 8 * 1024 * 1024) throw new Error('الصورة كبيرة جداً');
+  const folder = driveFolder_('PHOTO_FOLDER_ID', 'صور مخزن الخردة');
+  const name = (clean_(data.name) || 'صورة') + ' - ' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH-mm-ss') + '.jpg';
+  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', name));
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* قد تمنعه سياسة الحساب */ }
+  return { success: true, id: file.getId() };
+}
+
 /* ====================== حركات المخزون: نقل / هالك / جرد ====================== */
+
+function editWithRollback_(sheetName, data, user, removeFn, createFn, toInput) {
+  const old = findById_(sheetName, data.ID);
+  if (!old) throw new Error('السجل غير موجود (ربما تم إقفال فترته)');
+  removeFn(old);
+  try {
+    const res = createFn(data, user, { id: old.ID, user: old.User, editedBy: user.username });
+    audit_(user, 'تعديل', sheetName, old.ID, old, findById_(sheetName, old.ID));
+    return res;
+  } catch (e) {
+    createFn(toInput(old), { username: old.User, role: 'admin' }, { id: old.ID, user: old.User, editedBy: old.Edited_By, editedAt: old.Edited_At });
+    throw e;
+  }
+}
 
 function saveStockMove_(data, user) {
   if (data.ID) return editWithRollback_('StockMoves', data, user, removeStockMove_, createStockMove_, moveInput_);
@@ -770,24 +1024,15 @@ function createStockMove_(data, user, opts) {
   if (!mat) throw new Error('اختر الصنف');
   const avg = num_(mat.Avg_Cost) || num_(mat.Buy_Price);
   const from = resolveWarehouse_(data.From_Warehouse);
+  checkWh_(user, from.ID);
   const available = stockQty_(mat.ID, from.ID);
   const packName = type === 'جرد' ? '' : clean_(data.Pack_Name);
   const factor = packName ? packFactor_(mat, data) : 1;
 
   const obj = {
-    Date: dateOf_(data.Date),
-    Type: type,
-    Material_ID: mat.ID,
-    Material_Name: mat.Name,
-    From_Warehouse: from.ID,
-    To_Warehouse: '',
-    Qty_Sent: '',
-    Qty_Received: '',
-    Waste_Qty: 0,
-    Cost_Value: 0,
-    Notes: clean_(data.Notes),
-    Pack_Name: packName,
-    Pack_Factor: packName ? factor : ''
+    Date: dateOf_(data.Date), Type: type, Material_ID: mat.ID, Material_Name: mat.Name,
+    From_Warehouse: from.ID, To_Warehouse: '', Qty_Sent: '', Qty_Received: '', Waste_Qty: 0, Cost_Value: 0,
+    Notes: clean_(data.Notes), Pack_Name: packName, Pack_Factor: packName ? factor : ''
   };
 
   if (type === 'نقل') {
@@ -800,10 +1045,7 @@ function createStockMove_(data, user, opts) {
     if (sent > available + 0.0001) throw new Error('المتاح من ' + mat.Name + ' في ' + from.Name + ' هو ' + available + ' فقط');
     adjustStock_(mat.ID, from.ID, -sent);
     adjustStock_(mat.ID, to.ID, received);
-    obj.To_Warehouse = to.ID;
-    obj.Qty_Sent = sent;
-    obj.Qty_Received = received;
-    obj.Waste_Qty = round_(sent - received);
+    obj.To_Warehouse = to.ID; obj.Qty_Sent = sent; obj.Qty_Received = received; obj.Waste_Qty = round_(sent - received);
   } else if (type === 'هالك') {
     const qty = round_(num_(data.Waste_Qty) * factor);
     if (qty <= 0) throw new Error('أدخل كمية الهالك');
@@ -817,9 +1059,7 @@ function createStockMove_(data, user, opts) {
     const diff = round_(available - actual);
     if (Math.abs(diff) < 0.0001) throw new Error('الرصيد الفعلي مطابق للرصيد الدفتري');
     adjustStock_(mat.ID, from.ID, -diff);
-    obj.Qty_Sent = available;
-    obj.Qty_Received = actual;
-    obj.Waste_Qty = diff;
+    obj.Qty_Sent = available; obj.Qty_Received = actual; obj.Waste_Qty = diff;
   }
   obj.Cost_Value = round_(num_(obj.Waste_Qty) * avg, 2);
   stamp_(obj, opts, type === 'نقل' ? 'TR' : type === 'هالك' ? 'WS' : 'AD', user);
@@ -834,17 +1074,18 @@ function removeStockMove_(m) {
   } else {
     adjustStock_(m.Material_ID, m.From_Warehouse, num_(m.Waste_Qty));
   }
-  sheet_('StockMoves').deleteRow(findById_('StockMoves', m.ID)._row);
+  deleteRow_('StockMoves', findById_('StockMoves', m.ID)._row);
 }
 
-function deleteStockMove_(data) {
+function deleteStockMove_(data, user) {
   const m = findById_('StockMoves', data.id);
   if (!m) throw new Error('الحركة غير موجودة');
+  audit_(user, 'حذف', 'StockMoves', m.ID, m, null);
   removeStockMove_(m);
   return { success: true };
 }
 
-/* ====================== حفظ / تعديل سجل بسيط (بدون أثر على المخزون) ====================== */
+/* ====================== حفظ / تعديل سجل بسيط ====================== */
 
 function upsert_(sheetName, data, obj, prefix, user) {
   if (data.ID) {
@@ -853,6 +1094,7 @@ function upsert_(sheetName, data, obj, prefix, user) {
     obj.Edited_By = user.username;
     obj.Edited_At = new Date();
     updateRow_(sheetName, old._row, obj);
+    audit_(user, 'تعديل', sheetName, old.ID, old, findById_(sheetName, old.ID));
     return { success: true, id: old.ID };
   }
   obj.ID = newId_(prefix);
@@ -861,7 +1103,7 @@ function upsert_(sheetName, data, obj, prefix, user) {
   return { success: true, id: obj.ID };
 }
 
-/* ====================== النقدية: سندات / مصروفات / تحويلات / سلف ====================== */
+/* ====================== النقدية ====================== */
 
 function savePayment_(data, user) {
   const party = clean_(data.Party);
@@ -870,6 +1112,7 @@ function savePayment_(data, user) {
   if (amount <= 0) throw new Error('أدخل المبلغ');
   const type = data.Type === 'صرف' ? 'صرف' : 'قبض';
   const money = resolveMoney_(data, null, type === 'صرف');
+  checkMoney_(user, money);
   ensureParty_(party, type === 'صرف' ? 'مورد' : 'عميل');
   return upsert_('Payments', data, { Date: dateOf_(data.Date), Party: party, Type: type, Amount: amount, Notes: clean_(data.Notes), Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder }, 'PAY', user);
 }
@@ -881,6 +1124,7 @@ function saveExpense_(data, user) {
   if (!desc && !category) throw new Error('أدخل التصنيف أو البيان');
   if (amount <= 0) throw new Error('أدخل المبلغ');
   const money = resolveMoney_(data, null, true);
+  checkMoney_(user, money);
   let whId = clean_(data.Warehouse_ID);
   if (!whId && money.Cashbox_ID) {
     const cb = findById_('Cashboxes', money.Cashbox_ID);
@@ -895,10 +1139,10 @@ function saveCashTransfer_(data, user) {
   if (!from || !to || from === to) throw new Error('اختر خزنتين مختلفتين');
   if (!findById_('Cashboxes', from) || !findById_('Cashboxes', to)) throw new Error('الخزنة غير موجودة');
   if (amount <= 0) throw new Error('أدخل المبلغ');
+  checkMoney_(user, { Cashbox_ID: from, Advance_Holder: '' });
   return upsert_('CashTransfers', data, { Date: dateOf_(data.Date), From_Cashbox: from, To_Cashbox: to, Amount: amount, Notes: clean_(data.Notes) }, 'CT', user);
 }
 
-/** السلفة (العهدة): صرف = تخرج من الخزنة وتصبح التزاماً على المحاسب ، رد = يرجعها للخزنة */
 function saveAdvance_(data, user) {
   const holder = clean_(data.Holder);
   const amount = round_(num_(data.Amount), 2);
@@ -907,10 +1151,11 @@ function saveAdvance_(data, user) {
   const type = data.Type === 'رد' ? 'رد' : 'صرف';
   const cbId = clean_(data.Cashbox_ID) || generalCashboxId_();
   if (!findById_('Cashboxes', cbId)) throw new Error('الخزنة غير موجودة');
+  if (user.role !== 'admin' && holder !== user.username) checkMoney_(user, { Cashbox_ID: cbId, Advance_Holder: '' });
   return upsert_('Advances', data, { Date: dateOf_(data.Date), Holder: holder, Type: type, Cashbox_ID: cbId, Amount: amount, Notes: clean_(data.Notes) }, 'ADV', user);
 }
 
-/* ====================== العمال والرواتب ====================== */
+/* ====================== العمال والرواتب والحضور ====================== */
 
 function saveWorker_(data) {
   const name = clean_(data.Name);
@@ -934,15 +1179,15 @@ function saveWorker_(data) {
   return { success: true, id: obj.ID };
 }
 
-function deleteWorker_(data) {
+function deleteWorker_(data, user) {
   if (readSheet_('WorkerTx').some(t => String(t.Worker_ID) === String(data.id))) throw new Error('لا يمكن حذف عامل له حركات، يمكنك إيقافه بدلاً من ذلك');
-  return deleteById_('Workers', data.id);
+  return deleteById_('Workers', data.id, user);
 }
 
-/** سلفة (نقدية للعامل) / حافز / خصم / راتب */
 function saveWorkerTx_(data, user) {
   const worker = findById_('Workers', data.Worker_ID);
   if (!worker) throw new Error('اختر العامل');
+  if (worker.Warehouse_ID) checkWh_(user, worker.Warehouse_ID);
   const type = ['سلفة', 'حافز', 'خصم', 'راتب'].indexOf(data.Type) >= 0 ? data.Type : '';
   if (!type) throw new Error('نوع الحركة غير صالح');
   const obj = {
@@ -960,13 +1205,13 @@ function saveWorkerTx_(data, user) {
   }
   if (type === 'سلفة' || type === 'راتب') {
     const money = resolveMoney_(data, null, true);
+    checkMoney_(user, money);
     obj.Cashbox_ID = money.Cashbox_ID;
     obj.Advance_Holder = money.Advance_Holder;
   }
   return upsert_('WorkerTx', data, obj, 'WT', user);
 }
 
-/** صرف رواتب عدة عمال مرة واحدة */
 function payPayroll_(data, user) {
   const items = Array.isArray(data.items) ? data.items : [];
   if (!items.length) throw new Error('لا يوجد عمال محددين');
@@ -990,6 +1235,26 @@ function payPayroll_(data, user) {
     });
   });
   return { success: true, count: items.length };
+}
+
+/** تسجيل حضور يوم: { Day: 'yyyy-mm-dd', items: [{Worker_ID, Status}] } */
+function saveAttendance_(data, user) {
+  const day = clean_(data.Day);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('حدد اليوم');
+  const items = Array.isArray(data.items) ? data.items : [];
+  const date = dayOf_(day);
+  const sameDay = d => { const x = new Date(d); return x.getFullYear() === date.getFullYear() && x.getMonth() === date.getMonth() && x.getDate() === date.getDate(); };
+  items.forEach(it => {
+    const w = findById_('Workers', it.Worker_ID);
+    if (!w) throw new Error('عامل غير موجود');
+    if (w.Warehouse_ID) checkWh_(user, w.Warehouse_ID);
+    const status = STATUS_DAYS[it.Status] !== undefined ? it.Status : '';
+    const existing = readSheet_('Attendance').find(a => String(a.Worker_ID) === String(w.ID) && sameDay(a.Date));
+    if (!status) { if (existing) deleteRow_('Attendance', existing._row); return; }
+    if (existing) updateRow_('Attendance', existing._row, { Status: status, User: user.username });
+    else appendObj_('Attendance', { ID: newId_('AT'), Date: date, Worker_ID: w.ID, Status: status, User: user.username });
+  });
+  return { success: true };
 }
 
 /* ====================== العملاء والموردين ====================== */
@@ -1027,6 +1292,7 @@ function renameColumnValue_(sheetNames, column, oldVal, newVal) {
     if (col < 1 || last < 2) return;
     const range = sh.getRange(2, col, last - 1, 1);
     range.setValues(range.getValues().map(r => [clean_(r[0]) === oldVal ? newVal : r[0]]));
+    invalidate_(name);
   });
 }
 
@@ -1035,6 +1301,7 @@ function renameColumnValue_(sheetNames, column, oldVal, newVal) {
 function exportAll_() {
   const sheets = {};
   Object.keys(SHEETS).forEach(name => {
+    if (name === 'Requests') return;
     const values = sheet_(name).getDataRange().getValues();
     const headers = values[0] || SHEETS[name];
     const rows = values.slice(1)
@@ -1045,7 +1312,62 @@ function exportAll_() {
   return { success: true, backup: { app: 'scrap-warehouse', schema: SCHEMA_VERSION, exported_at: new Date().toISOString(), sheets: sheets } };
 }
 
-/** رقم تأكيد متغير يظهر للمدير فقط، صالح 5 دقائق ولمرة واحدة */
+function driveFolder_(propKey, name) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(propKey);
+  if (id) {
+    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* أنشئ فولدر جديد */ }
+  }
+  const folder = DriveApp.createFolder(name);
+  props.setProperty(propKey, folder.getId());
+  return folder;
+}
+
+/** نسخة على Google Drive: ملف استرجاع JSON + ملف Excel، والاحتفاظ بآخر N نسخة */
+function driveBackup_(source) {
+  const folder = driveFolder_('BACKUP_FOLDER_ID', 'نسخ مخزن الخردة');
+  const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd_HH-mm');
+  const name = 'khorda-backup-' + stamp;
+  const json = JSON.stringify(exportAll_().backup);
+  folder.createFile(Utilities.newBlob(json, 'application/json', name + '.json'));
+  try {
+    const ss = ss_();
+    const url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx';
+    const blob = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob();
+    folder.createFile(blob.setName(name + '.xlsx'));
+  } catch (e) { /* ملف JSON يكفي للاسترجاع */ }
+
+  const keep = Math.max(num_(settingValue_('Drive_Keep')) || 30, 1);
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  const stamps = [];
+  files.forEach(f => { const m = /khorda-backup-([\d_-]+)\./.exec(f.getName()); if (m && stamps.indexOf(m[1]) < 0) stamps.push(m[1]); });
+  stamps.sort().reverse();
+  const drop = stamps.slice(keep);
+  files.forEach(f => { const m = /khorda-backup-([\d_-]+)\./.exec(f.getName()); if (m && drop.indexOf(m[1]) >= 0) f.setTrashed(true); });
+
+  saveSetting_('Last_Drive_Backup', new Date().toISOString() + ' | ' + source);
+  saveSetting_('Drive_Folder_Url', folder.getUrl());
+  return { success: true, name: name, url: folder.getUrl() };
+}
+
+function settingValue_(key) {
+  const s = readSheet_('Settings').find(x => x.Key === key);
+  return s ? s.Value : '';
+}
+
+/** تفعيل / إيقاف النسخ اليومي التلقائي على Drive */
+function setAutoBackup_(data) {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'dailyBackup') ScriptApp.deleteTrigger(t); });
+  const hour = Math.min(Math.max(Math.round(num_(data.hour)), 0), 23);
+  if (data.enabled) ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(hour).create();
+  saveSetting_('Auto_Backup', data.enabled ? 'نعم' : 'لا');
+  saveSetting_('Backup_Hour', hour);
+  saveSetting_('Drive_Keep', Math.max(Math.round(num_(data.keep)) || 30, 1));
+  return { success: true };
+}
+
 function requestCode_(data, user) {
   const purpose = data.purpose === 'restore' ? 'restore' : 'close';
   const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -1071,7 +1393,6 @@ function checkCode_(purpose, code, user) {
   props.deleteProperty('CONFIRM_CODE');
 }
 
-/** استرجاع نسخة احتياطية: يستبدل محتوى كل الجداول بمحتوى النسخة */
 function restoreAll_(data, user) {
   checkCode_('restore', data.code, user);
   const backup = data.backup;
@@ -1079,6 +1400,7 @@ function restoreAll_(data, user) {
   if (!backup.sheets.Users || !(backup.sheets.Users.rows || []).length) throw new Error('النسخة لا تحتوي على مستخدمين');
   const ss = ss_();
   Object.keys(SHEETS).forEach(name => {
+    if (name === 'Requests') return;
     const part = backup.sheets[name];
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
@@ -1090,18 +1412,15 @@ function restoreAll_(data, user) {
       sh.getRange(2, 1, rows.length, headers.length).setValues(rows.map(r => headers.map((h, j) => cell_(h, r[j]))));
     }
   });
+  resetCache_();
   PropertiesService.getScriptProperties().deleteProperty('SCHEMA_VERSION');
   setup_();
+  audit_(user, 'استرجاع نسخة', 'الكل', '', null, { exported_at: backup.exported_at });
   return { success: true, exported_at: backup.exported_at };
 }
 
 /* ====================== إقفال الفترة ====================== */
 
-/**
- * يمسح كل العمليات حتى تاريخ الإقفال، ويحوّل أثرها إلى أرصدة افتتاحية:
- * الخزائن، العملاء والموردين، عُهد المحاسبين، أرصدة العمال. المخزون لا يتغير.
- * ويحفظ ملخص الفترة (عدد وإجمالي كل نوع عمليات) في جدول Periods.
- */
 function closePeriod_(data, user) {
   checkCode_('close', data.code, user);
   const cutoff = new Date(data.cutoff);
@@ -1109,7 +1428,7 @@ function closePeriod_(data, user) {
   const isOld = r => { const d = r.Date ? new Date(r.Date) : null; return !d || isNaN(d) || d <= cutoff; };
 
   const all = {};
-  PERIOD_SHEETS.forEach(n => { all[n] = readSheet_(n); });
+  PERIOD_SHEETS.forEach(n => { all[n] = readSheet_(n).slice(); });
   const old = {};
   PERIOD_SHEETS.forEach(n => { old[n] = all[n].filter(isOld); });
   const total = PERIOD_SHEETS.reduce((s, n) => s + old[n].length, 0);
@@ -1123,40 +1442,46 @@ function closePeriod_(data, user) {
 
   const materials = {};
   readSheet_('Materials').forEach(m => { materials[m.ID] = m; });
-  const matRow = (id, name) => {
-    const key = (materials[id] && materials[id].Name) || name || id;
-    return S.byMaterial[key] || (S.byMaterial[key] = { buyQty: 0, buyValue: 0, sellQty: 0, sellValue: 0, wasteQty: 0, unit: materials[id] ? materials[id].Unit : '' });
-  };
-  let firstDate = null;
-  const seen = d => { const x = new Date(d); if (!isNaN(x) && (!firstDate || x < firstDate)) firstDate = x; };
-
   const S = {
-    sales: { count: 0, total: 0, paid: 0, cost: 0, profit: 0 },
-    purchases: { count: 0, total: 0, paid: 0 },
+    sales: { count: 0, invoices: 0, total: 0, paid: 0, cost: 0, profit: 0 },
+    purchases: { count: 0, invoices: 0, total: 0, paid: 0 },
     payments: { receiptsCount: 0, receipts: 0, paymentsCount: 0, payments: 0 },
     expenses: { count: 0, total: 0, byCategory: {} },
     salaries: { count: 0, cost: 0, paid: 0, loans: 0 },
     waste: { count: 0, value: 0 },
     transfers: { count: 0, total: 0 },
     advances: { issued: 0, returned: 0 },
+    attendance: old.Attendance.length,
     byMaterial: {},
     records: {}
   };
   PERIOD_SHEETS.forEach(n => { S.records[n] = old[n].length; });
+  const matRow = (id, name) => {
+    const key = (materials[id] && materials[id].Name) || name || id;
+    return S.byMaterial[key] || (S.byMaterial[key] = { buyQty: 0, buyValue: 0, sellQty: 0, sellValue: 0, wasteQty: 0, unit: materials[id] ? materials[id].Unit : '' });
+  };
+  let firstDate = null;
+  const seen = d => { const x = new Date(d); if (!isNaN(x) && (!firstDate || x < firstDate)) firstDate = x; };
+  const invSeen = {};
 
   old.Transactions.forEach(t => {
     seen(t.Date);
     const paid = num_(t.Paid), tot = num_(t.Total), due = tot - paid;
     const mr = matRow(t.Material_ID, t.Material_Name);
+    const inv = String(t.Invoice_ID || t.ID);
+    const firstLine = !invSeen[inv];
+    invSeen[inv] = true;
     if (t.Type === 'بيع') {
       add(cbD, cbOf(t), paid);
       add(partyD, t.Party, due);
       S.sales.count++; S.sales.total += tot; S.sales.paid += paid; S.sales.cost += num_(t.Cost_Total);
+      if (firstLine) S.sales.invoices++;
       mr.sellQty += num_(t.Qty); mr.sellValue += tot;
     } else {
       out(t, paid);
       add(partyD, t.Party, -due);
       S.purchases.count++; S.purchases.total += tot; S.purchases.paid += paid;
+      if (firstLine) S.purchases.invoices++;
       mr.buyQty += num_(t.Qty); mr.buyValue += tot;
     }
   });
@@ -1180,7 +1505,7 @@ function closePeriod_(data, user) {
     const cb = clean_(a.Cashbox_ID) || general;
     if (a.Type === 'صرف') { add(cbD, cb, -amt); add(holderD, a.Holder, amt); S.advances.issued += amt; }
     else if (a.Type === 'رد') { add(cbD, cb, amt); add(holderD, a.Holder, -amt); S.advances.returned += amt; }
-    else add(holderD, a.Holder, amt); // رصيد افتتاحي
+    else add(holderD, a.Holder, amt);
   });
   old.CashTransfers.forEach(t => {
     seen(t.Date);
@@ -1204,34 +1529,30 @@ function closePeriod_(data, user) {
   S.sales.profit = S.sales.total - S.sales.cost;
   S.netProfit = S.sales.profit - S.expenses.total - S.salaries.cost - S.waste.value;
 
-  // تحويل الأثر إلى أرصدة افتتاحية
   const balances = { cashboxes: {}, parties: {}, holders: {}, workers: {} };
-  readSheet_('Cashboxes').forEach(c => {
+  readSheet_('Cashboxes').slice().forEach(c => {
     if (cbD[c.ID]) updateRow_('Cashboxes', c._row, { Opening_Balance: round_(num_(c.Opening_Balance) + cbD[c.ID], 2) });
     balances.cashboxes[c.Name] = round_(num_(c.Opening_Balance) + (cbD[c.ID] || 0), 2);
   });
-  const parties = readSheet_('Parties');
   Object.keys(partyD).forEach(name => {
     const d = round_(partyD[name], 2);
     if (!d) return;
-    const p = parties.find(x => clean_(x.Name) === name);
+    const p = readSheet_('Parties').find(x => clean_(x.Name) === name);
     if (p) updateRow_('Parties', p._row, { Opening_Balance: round_(num_(p.Opening_Balance) + d, 2) });
     else appendObj_('Parties', { ID: newId_('C'), Name: name, Phone: '', Kind: d > 0 ? 'عميل' : 'مورد', Notes: '', Created_At: new Date(), Opening_Balance: d });
     balances.parties[name] = d;
   });
-  readSheet_('Workers').forEach(w => {
+  readSheet_('Workers').slice().forEach(w => {
     if (workerD[w.ID]) updateRow_('Workers', w._row, { Opening_Balance: round_(num_(w.Opening_Balance) + workerD[w.ID], 2) });
   });
 
-  // مسح العمليات القديمة
   PERIOD_SHEETS.forEach(n => {
     if (old[n].length) rewriteRows_(n, all[n].filter(r => !isOld(r)));
   });
-  // رصيد افتتاحي للعُهد
   Object.keys(holderD).forEach(h => {
     const d = round_(holderD[h], 2);
     if (!d) return;
-    appendObj_('Advances', { ID: newId_('ADV'), Date: cutoff, Holder: h, Type: 'افتتاحي', Cashbox_ID: '', Amount: d, Notes: 'رصيد مُرحّل من إقفال ' + Utilities.formatDate(cutoff, 'GMT', 'yyyy-MM-dd'), User: user.username });
+    appendObj_('Advances', { ID: newId_('ADV'), Date: cutoff, Holder: h, Type: 'افتتاحي', Cashbox_ID: '', Amount: d, Notes: 'رصيد مُرحّل من إقفال ' + Utilities.formatDate(cutoff, tz_(), 'yyyy-MM-dd'), User: user.username });
     balances.holders[h] = d;
   });
 
@@ -1243,6 +1564,7 @@ function closePeriod_(data, user) {
   roundAll(S);
   const id = newId_('PER');
   appendObj_('Periods', { ID: id, Closed_At: new Date(), Cutoff: cutoff, Summary: JSON.stringify(S), User: user.username });
+  audit_(user, 'إقفال فترة', 'الكل', id, null, { cutoff: S.cutoff, records: S.records });
   return { success: true, id: id, summary: S };
 }
 

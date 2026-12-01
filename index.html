@@ -32,6 +32,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 .tx-waste { border-right: 6px solid #ef4444; }
 .chip { padding: .4rem .8rem; border-radius: .75rem; font-size: 11px; font-weight: 900; white-space: nowrap; }
 .mini { padding: .25rem .6rem; border-radius: .5rem; font-size: 11px; font-weight: 900; }
+.viz { --s1: #257de0; --s2: #f47230; --grid: #e2e8f0; --axis: #64748b; --ink: #0f172a; }
 .edited { font-size: 9px; padding: 0 .4rem; border-radius: 9999px; background: #fef3c7; color: #92400e; font-weight: 900; }
 </style>
 </head>
@@ -85,6 +86,14 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <button @click="logout()" class="p-2 bg-rose-50 text-rose-600 rounded-xl" title="خروج"><i class="fa-solid fa-power-off"></i></button>
     </div>
   </header>
+
+  <div x-show="!online || queue.length || failedQueue.length" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2" :class="failedQueue.length ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'">
+    <span><i class="fa-solid ml-1" :class="online ? 'fa-cloud-arrow-up' : 'fa-wifi'"></i><span x-text="queueBannerText"></span></span>
+    <span class="flex gap-2">
+      <button x-show="online && queue.length" @click="flushQueue()" class="mini bg-white">إرسال الآن</button>
+      <button x-show="queue.length || failedQueue.length" @click="queueModal = true" class="mini bg-white">عرض</button>
+    </span>
+  </div>
 
   <main class="p-4 space-y-5">
 
@@ -179,6 +188,10 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         </template>
       </div>
 
+      <button x-show="isAdmin" @click="currentTab = 'reports'" class="w-full p-4 bg-white border-2 border-amber-200 rounded-2xl font-black text-amber-700 flex justify-between items-center">
+        <span><i class="fa-solid fa-chart-line ml-1"></i> التقارير والرسوم البيانية</span><i class="fa-solid fa-chevron-left"></i>
+      </button>
+
       <!-- ملخص الأصناف للفترة -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
         <p class="p-4 font-black text-sm border-b"><i class="fa-solid fa-scale-balanced ml-1 text-amber-600"></i> حركة الأصناف خلال الفترة</p>
@@ -246,31 +259,41 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
       <template x-if="txFilter === 'all' || txFilter === 'شراء' || txFilter === 'بيع'">
         <div class="space-y-2">
-          <template x-for="t in filteredTx" :key="t.ID">
-            <div class="bg-white p-4 rounded-2xl shadow-sm" :class="t.Type === 'شراء' ? 'tx-buy' : 'tx-sell'">
-              <div class="flex justify-between items-start">
+          <template x-for="inv in filteredInvoices" :key="inv.ID">
+            <div class="bg-white p-4 rounded-2xl shadow-sm" :class="inv.Type === 'شراء' ? 'tx-buy' : 'tx-sell'">
+              <div class="flex justify-between items-start gap-2">
                 <div>
-                  <p class="font-black"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="t.Type === 'شراء' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'" x-text="t.Type"></span><span x-text="t.Material_Name"></span> <span x-show="t.Edited_By" class="edited">معدّل</span></p>
-                  <p class="text-xs font-bold text-slate-500 mt-1" x-text="t.Party"></p>
-                  <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(t.Date, true) + ' - ' + whName(txWh(t)) + ' - ' + t.User"></p>
+                  <p class="font-black"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="inv.Type === 'شراء' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'" x-text="'فاتورة ' + inv.Type"></span><span x-text="inv.Party"></span> <span x-show="inv.Edited_By" class="edited">معدّل</span></p>
+                  <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(inv.Date, true) + ' - ' + whName(txWh(inv)) + ' - ' + inv.User + (inv.Truck_No ? ' - عربية ' + inv.Truck_No : '')"></p>
                 </div>
                 <div class="text-left">
-                  <p class="font-black text-lg tabular-nums" x-text="fmt(t.Total) + ' ج'"></p>
-                  <p class="text-[11px] font-bold text-slate-500" x-text="txQtyText(t) + ' × ' + fmt(t.Unit_Price)"></p>
-                  <p x-show="num(t.Total) - num(t.Paid) > 0.001" class="text-[10px] font-black text-rose-600" x-text="'متبقي: ' + fmt(num(t.Total) - num(t.Paid))"></p>
+                  <p class="font-black text-lg tabular-nums" x-text="fmt(inv.Total) + ' ج'"></p>
+                  <p x-show="inv.Total - inv.Paid > 0.001" class="text-[10px] font-black text-rose-600" x-text="'متبقي: ' + fmt(inv.Total - inv.Paid)"></p>
                 </div>
               </div>
-              <p x-show="t.Gross" class="text-[10px] font-bold text-slate-400 mt-1" x-text="'قائم: ' + fmt(t.Gross) + ' - فارغ: ' + fmt(t.Tare) + ' = صافي: ' + fmt(t.Qty)"></p>
-              <p x-show="num(t.Paid) > 0" class="text-[10px] font-bold text-slate-400" x-text="(t.Type === 'شراء' ? 'دُفع من: ' : 'استُلم في: ') + sourceLabel(t)"></p>
-              <p x-show="t.Notes" class="text-[11px] text-slate-500 mt-1" x-text="t.Notes"></p>
-              <div class="flex gap-2 mt-2 justify-end">
-                <button @click="printTx(t)" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
-                <button x-show="isAdmin" @click="openEdit({type:'tx', rec:t})" class="mini bg-amber-50 text-amber-700"><i class="fa-solid fa-pen ml-1"></i> تعديل</button>
-                <button x-show="isAdmin" @click="confirmDelete('deleteTransaction', t.ID, 'حذف هذه الحركة؟ سيتم تعديل المخزون تلقائياً.')" class="mini bg-rose-50 text-rose-600"><i class="fa-solid fa-trash ml-1"></i> حذف</button>
+              <div class="mt-2 space-y-1">
+                <template x-for="l in inv.lines" :key="l.ID">
+                  <div class="flex justify-between gap-2 text-[11px] font-bold bg-slate-50 rounded-lg px-2 py-1">
+                    <span x-text="l.Material_Name + (l.Gross ? ' (قائم ' + fmt(l.Gross) + ' - فارغ ' + fmt(l.Tare) + ')' : '')"></span>
+                    <span class="text-slate-500 text-left" x-text="txQtyText(l) + ' × ' + fmt(l.Unit_Price) + ' = ' + fmt(l.Total)"></span>
+                  </div>
+                </template>
+              </div>
+              <p x-show="inv.Paid > 0" class="text-[10px] font-bold text-slate-400 mt-1" x-text="(inv.Type === 'شراء' ? 'دُفع من: ' : 'استُلم في: ') + sourceLabel(inv)"></p>
+              <p x-show="inv.Notes" class="text-[11px] text-slate-500 mt-1" x-text="inv.Notes"></p>
+              <div x-show="photoIds(inv.Photos).length" class="flex gap-2 mt-2 overflow-x-auto custom-scrollbar">
+                <template x-for="pid in photoIds(inv.Photos)" :key="pid"><a :href="photoUrl(pid)" target="_blank" rel="noopener"><img :src="photoThumb(pid)" alt="صورة" loading="lazy" class="w-16 h-16 object-cover rounded-xl bg-slate-100"></a></template>
+              </div>
+              <div class="flex gap-2 mt-2 justify-end flex-wrap">
+                <button @click="printInvoice(inv)" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+                <button x-show="inv.Truck_No || inv.lines.some(l => l.Gross)" @click="printTicket(inv)" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-ticket ml-1"></i> تذكرة ميزان</button>
+                <button @click="waInvoice(inv)" class="mini bg-emerald-50 text-emerald-700"><i class="fa-brands fa-whatsapp ml-1"></i> واتساب</button>
+                <button x-show="isAdmin" @click="openEdit({type:'inv', rec:inv})" class="mini bg-amber-50 text-amber-700"><i class="fa-solid fa-pen ml-1"></i> تعديل</button>
+                <button x-show="isAdmin" @click="confirmDelete('deleteInvoice', inv.ID, 'حذف الفاتورة بالكامل؟ سيتم تعديل المخزون تلقائياً.')" class="mini bg-rose-50 text-rose-600"><i class="fa-solid fa-trash ml-1"></i> حذف</button>
               </div>
             </div>
           </template>
-          <p x-show="!filteredTx.length && txFilter !== 'all'" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
+          <p x-show="!filteredInvoices.length && txFilter !== 'all'" class="text-center text-slate-400 font-bold py-8">لا توجد فواتير</p>
         </div>
       </template>
 
@@ -302,7 +325,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <p x-show="!filteredMoves.length && txFilter === 'stock'" class="text-center text-slate-400 font-bold py-8">لا توجد حركات مخزون</p>
         </div>
       </template>
-      <p x-show="txFilter === 'all' && !filteredTx.length && !filteredMoves.length" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
+      <p x-show="txFilter === 'all' && !filteredInvoices.length && !filteredMoves.length" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
 
       <template x-if="txFilter === 'pay'">
         <div class="space-y-2">
@@ -347,6 +370,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <button @click="openMoveModal('هالك')" class="p-2 bg-rose-50 text-rose-700 rounded-xl font-black text-xs"><i class="fa-solid fa-dumpster-fire ml-1"></i> هالك</button>
         <button x-show="isAdmin" @click="openMoveModal('جرد')" class="p-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs"><i class="fa-solid fa-clipboard-check ml-1"></i> جرد</button>
       </div>
+      <button x-show="isAdmin" @click="openPriceBoard()" class="w-full p-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-tags ml-1"></i> لوحة أسعار اليوم</button>
       <div class="grid grid-cols-2 gap-3">
         <div class="bg-white p-4 rounded-2xl shadow-sm">
           <p class="text-[10px] font-black text-slate-400">عدد الأصناف</p>
@@ -389,6 +413,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
               <button @click="openTxModal('شراء', m)" class="flex-1 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[11px] font-black">شراء</button>
               <button @click="openTxModal('بيع', m)" class="flex-1 py-2 bg-blue-50 text-blue-700 rounded-xl text-[11px] font-black">بيع</button>
               <button @click="openMoveModal('نقل', m)" class="flex-1 py-2 bg-violet-50 text-violet-700 rounded-xl text-[11px] font-black">نقل</button>
+              <button x-show="isAdmin" @click="openPriceHistory(m)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-black" title="سجل الأسعار"><i class="fa-solid fa-chart-line"></i></button>
               <button x-show="isAdmin" @click="openMaterialModal(m)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-black"><i class="fa-solid fa-pen"></i></button>
               <button x-show="isAdmin" @click="confirmDelete('deleteMaterial', m.ID, 'حذف الصنف ' + m.Name + '؟')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px] font-black"><i class="fa-solid fa-trash"></i></button>
             </div>
@@ -571,6 +596,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 
       <!-- العمال والرواتب -->
       <div x-show="expSub === 'workers'" class="space-y-4">
+        <button @click="openAttendance()" class="w-full p-3 bg-sky-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-calendar-check ml-1"></i> تسجيل الحضور</button>
         <div class="grid grid-cols-2 gap-2" x-show="isAdmin">
           <button @click="openWorkerModal()" class="p-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-user-plus ml-1"></i> إضافة عامل</button>
           <button @click="openPayroll()" class="p-3 bg-slate-800 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-money-check-dollar ml-1"></i> كشف رواتب الشهر</button>
@@ -580,7 +606,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
             <p class="text-[10px] font-black text-slate-400">عدد العمال</p>
             <p class="text-xl font-black" x-text="activeWorkers.length"></p>
           </div>
-          <div class="bg-white p-4 rounded-2xl shadow-sm border-r-4 border-rose-500">
+          <div x-show="!limited" class="bg-white p-4 rounded-2xl shadow-sm border-r-4 border-rose-500">
             <p class="text-[10px] font-black text-slate-400">سلف قائمة على العمال</p>
             <p class="text-xl font-black text-rose-600 tabular-nums" x-text="fmt(workersLoans)"></p>
           </div>
@@ -598,15 +624,16 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
                 <p class="text-[10px] font-bold text-slate-400" x-text="(w.Pay_Type === 'يومي' ? 'يومية ' : 'شهري ') + fmt(w.Rate) + ' ج' + (w.Phone ? ' - ' + w.Phone : '')"></p>
               </div>
               <div class="text-left">
-                <p class="font-black tabular-nums" :class="workerBalance(w.ID) > 0.001 ? 'text-emerald-600' : (workerBalance(w.ID) < -0.001 ? 'text-rose-600' : 'text-slate-400')" x-text="workerText(workerBalance(w.ID))"></p>
-                <p class="text-[10px] font-bold text-slate-400" x-text="lastSalaryText(w.ID)"></p>
+                <p x-show="!limited" class="font-black tabular-nums" :class="workerBalance(w.ID) > 0.001 ? 'text-emerald-600' : (workerBalance(w.ID) < -0.001 ? 'text-rose-600' : 'text-slate-400')" x-text="workerText(workerBalance(w.ID))"></p>
+                <p x-show="!limited" class="text-[10px] font-bold text-slate-400" x-text="lastSalaryText(w.ID)"></p>
+                <p class="text-[10px] font-black text-sky-700" x-text="'حضور الشهر: ' + fmt(attendanceDays(w.ID, thisMonth())) + ' يوم'"></p>
               </div>
             </div>
             <div class="flex gap-2 mt-3 flex-wrap">
               <button @click="openWtxModal(w, 'سلفة')" class="flex-1 py-2 bg-rose-50 text-rose-700 rounded-xl text-[11px] font-black">سلفة</button>
               <button x-show="isAdmin" @click="openWtxModal(w, 'حافز')" class="flex-1 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[11px] font-black">حافز / خصم</button>
               <button x-show="isAdmin" @click="openSalaryModal(w)" class="flex-1 py-2 bg-sky-50 text-sky-700 rounded-xl text-[11px] font-black">صرف راتب</button>
-              <button @click="openLedger('worker', w.ID)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black">كشف</button>
+              <button x-show="!limited" @click="openLedger('worker', w.ID)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black">كشف</button>
               <button x-show="isAdmin" @click="openWorkerModal(w)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px]"><i class="fa-solid fa-pen"></i></button>
             </div>
           </div>
@@ -622,11 +649,11 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <button @click="openPartyModal()" class="px-4 bg-amber-600 text-white rounded-2xl font-black text-sm whitespace-nowrap"><i class="fa-solid fa-user-plus ml-1"></i> إضافة</button>
       </div>
       <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
-        <template x-for="f in [{v:'all',n:'الكل'},{v:'مورد',n:'موردين'},{v:'عميل',n:'عملاء'},{v:'debt',n:'عليهم رصيد'},{v:'credit',n:'لهم رصيد'}]">
+        <template x-for="f in (limited ? [{v:'all',n:'الكل'},{v:'مورد',n:'موردين'},{v:'عميل',n:'عملاء'}] : [{v:'all',n:'الكل'},{v:'مورد',n:'موردين'},{v:'عميل',n:'عملاء'},{v:'debt',n:'عليهم رصيد'},{v:'credit',n:'لهم رصيد'}])">
           <button @click="partyFilter = f.v" :class="partyFilter === f.v ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip flex-1 shadow-sm" x-text="f.n"></button>
         </template>
       </div>
-      <div class="grid grid-cols-2 gap-3">
+      <div x-show="!limited" class="grid grid-cols-2 gap-3">
         <div class="bg-white p-4 rounded-2xl shadow-sm border-r-4 border-emerald-500">
           <p class="text-[10px] font-black text-slate-400">مستحق لنا (عليهم)</p>
           <p class="text-xl font-black text-emerald-600 tabular-nums" x-text="fmt(totalReceivable)"></p>
@@ -644,13 +671,14 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
                 <p class="font-black"><span x-text="p.Name"></span> <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500" x-text="p.Kind"></span></p>
                 <a x-show="p.Phone" :href="'tel:' + p.Phone" class="text-[11px] font-bold text-amber-700" x-text="p.Phone"></a>
               </div>
-              <div class="text-left">
+              <div x-show="!limited" class="text-left">
                 <p class="font-black tabular-nums" :class="p.balance > 0.001 ? 'text-emerald-600' : (p.balance < -0.001 ? 'text-rose-600' : 'text-slate-400')" x-text="fmt(Math.abs(p.balance)) + ' ج'"></p>
                 <p class="text-[10px] font-bold text-slate-400" x-text="p.balance > 0.001 ? 'عليه' : (p.balance < -0.001 ? 'له' : 'خالص')"></p>
               </div>
             </div>
             <div class="flex gap-2 mt-3">
-              <button @click="openLedger('party', p.Name)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-file-lines ml-1"></i> كشف حساب</button>
+              <button x-show="!limited" @click="openLedger('party', p.Name)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-file-lines ml-1"></i> كشف حساب</button>
+              <button x-show="!limited" @click="waStatement(p.Name)" class="px-3 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[11px]" title="إرسال الكشف واتساب"><i class="fa-brands fa-whatsapp"></i></button>
               <button @click="openPaymentModal(p.balance < 0 ? 'صرف' : 'قبض', p.Name, Math.abs(p.balance))" class="flex-1 py-2 bg-amber-50 text-amber-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-money-bill-transfer ml-1"></i> سداد</button>
               <button x-show="p.ID" @click="openPartyModal(p)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px]"><i class="fa-solid fa-pen"></i></button>
               <button x-show="p.ID && isAdmin" @click="confirmDelete('deleteParty', p.ID, 'حذف ' + p.Name + ' من القائمة؟ (لن تُحذف حركاته)')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px]"><i class="fa-solid fa-trash"></i></button>
@@ -658,6 +686,93 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           </div>
         </template>
         <p x-show="!filteredParties.length" class="text-center text-slate-400 font-bold py-8">لا توجد نتائج</p>
+      </div>
+    </div>
+
+    <!-- ===================== التقارير والرسوم ===================== -->
+    <div x-show="currentTab === 'reports'" class="space-y-4 viz">
+      <div class="flex items-center gap-2">
+        <button @click="currentTab = 'home'" class="p-2 bg-white rounded-xl shadow-sm" title="رجوع"><i class="fa-solid fa-arrow-right"></i></button>
+        <h2 class="font-black text-lg">التقارير والرسوم البيانية</h2>
+      </div>
+      <div class="bg-white p-3 rounded-2xl shadow-sm grid grid-cols-3 gap-2">
+        <input type="date" x-model="filter.from" class="inp text-xs p-2">
+        <input type="date" x-model="filter.to" class="inp text-xs p-2">
+        <select x-model="filter.wh" class="inp text-xs p-2">
+          <option value="">كل المخازن</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm">
+        <div class="flex justify-between items-center mb-2">
+          <p class="font-black text-sm" x-text="'المبيعات والمشتريات ' + (dailySeries.monthly ? 'شهرياً' : 'يومياً')"></p>
+          <button @click="showDailyTable = !showDailyTable" class="mini bg-slate-100 text-slate-600" x-text="showDailyTable ? 'إخفاء الجدول' : 'عرض كجدول'"></button>
+        </div>
+        <div class="flex gap-4 text-[11px] font-bold text-slate-600 mb-1">
+          <template x-for="s in dailySeries.series" :key="s.name"><span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 rounded" :style="'background:' + s.color + ';height:3px'"></span><span x-text="s.name"></span></span></template>
+        </div>
+        <div class="relative" @pointermove="chartMove($event, 'daily', dailySeries.labels.length)" @pointerleave="hover.daily = null">
+          <div x-html="lineChart('daily', dailySeries)"></div>
+          <div x-show="hover.daily !== null && dailySeries.labels[hover.daily] !== undefined" class="absolute top-0 bg-white border shadow-lg rounded-xl px-3 py-2 text-[11px] pointer-events-none whitespace-nowrap" :style="tipStyle('daily', dailySeries.labels.length)">
+            <p class="font-black text-slate-500" x-text="dailySeries.labels[hover.daily]"></p>
+            <template x-for="s in dailySeries.series" :key="s.name"><p><b class="tabular-nums" x-text="fmt(s.values[hover.daily])"></b> <span class="text-slate-500" x-text="s.name"></span></p></template>
+          </div>
+        </div>
+        <div x-show="showDailyTable" class="overflow-x-auto mt-2 max-h-64 custom-scrollbar">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">الفترة</th><th class="p-2">المبيعات</th><th class="p-2">المشتريات</th></tr></thead>
+            <tbody><template x-for="(l, i) in dailySeries.labels" :key="l"><tr class="border-t font-bold"><td class="p-2" x-text="l"></td><td class="p-2 text-center" x-text="fmt(dailySeries.series[0].values[i])"></td><td class="p-2 text-center" x-text="fmt(dailySeries.series[1].values[i])"></td></tr></template></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm">
+        <p class="font-black text-sm mb-3">مجمل الربح حسب الصنف</p>
+        <template x-for="r in profitByMaterial" :key="r.name">
+          <div class="mb-2">
+            <div class="flex justify-between text-[11px] font-bold"><span x-text="r.name"></span><span class="tabular-nums" x-text="fmt(r.profit) + ' ج (' + fmt(r.qty) + ' ' + r.unit + ')'"></span></div>
+            <div class="h-2.5 bg-slate-100 rounded-full mt-1"><div class="h-2.5 rounded-full" :style="'width:' + r.pct + '%;background:' + (r.profit >= 0 ? 'var(--s1)' : '#94a3b8')"></div></div>
+          </div>
+        </template>
+        <p x-show="!profitByMaterial.length" class="text-center text-slate-400 text-xs font-bold">لا توجد مبيعات في الفترة</p>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+        <p class="p-4 font-black text-sm border-b">الربح حسب المخزن</p>
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">المخزن</th><th class="p-2">المبيعات</th><th class="p-2">مجمل الربح</th><th class="p-2">مصروفات</th><th class="p-2">رواتب</th><th class="p-2">هالك</th><th class="p-2">الصافي</th></tr></thead>
+            <tbody>
+              <template x-for="r in whReport" :key="r.name">
+                <tr class="border-t font-bold"><td class="p-2" x-text="r.name"></td><td class="p-2 text-center" x-text="fmt(r.sales)"></td><td class="p-2 text-center" x-text="fmt(r.gross)"></td><td class="p-2 text-center" x-text="fmt(r.expenses)"></td><td class="p-2 text-center" x-text="fmt(r.salaries)"></td><td class="p-2 text-center" x-text="fmt(r.waste)"></td><td class="p-2 text-center" :class="r.net >= 0 ? 'text-emerald-700' : 'text-rose-600'" x-text="fmt(r.net)"></td></tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+        <div class="p-4 border-b flex justify-between items-center">
+          <p class="font-black text-sm">أعمار الديون (مستحق لنا)</p>
+          <button @click="printAging()" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+        </div>
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">العميل</th><th class="p-2">حتى 30 يوم</th><th class="p-2">31-60</th><th class="p-2">61-90</th><th class="p-2">أكثر من 90</th><th class="p-2">الإجمالي</th><th class="p-2"></th></tr></thead>
+            <tbody>
+              <template x-for="r in aging" :key="r.name">
+                <tr class="border-t font-bold">
+                  <td class="p-2" x-text="r.name"></td>
+                  <template x-for="(v, k) in r.b" :key="k"><td class="p-2 text-center tabular-nums" :class="k === 3 && v > 0 ? 'text-rose-600' : ''" x-text="v ? fmt(v) : '—'"></td></template>
+                  <td class="p-2 text-center tabular-nums" x-text="fmt(r.total)"></td>
+                  <td class="p-2"><button @click="waStatement(r.name)" class="text-emerald-600" title="مطالبة واتساب"><i class="fa-brands fa-whatsapp"></i></button></td>
+                </tr>
+              </template>
+              <tr x-show="!aging.length"><td colspan="7" class="p-4 text-center text-slate-400">لا توجد ديون مستحقة</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -695,6 +810,22 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <button @click="openCloseWizard()" class="py-3 bg-rose-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-box-archive ml-1"></i> إقفال فترة</button>
         </div>
         <p x-show="lastBackup" class="text-[11px] font-black text-emerald-700" x-text="lastBackup"></p>
+        <div class="border-t pt-3 space-y-2">
+          <p class="font-black text-sm"><i class="fa-brands fa-google-drive ml-1 text-emerald-600"></i> النسخ التلقائي على Google Drive</p>
+          <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="driveForm.enabled" class="w-4 h-4 accent-amber-600"> نسخة يومية تلقائية</label>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">ساعة النسخ (0 - 23)</label><input type="number" min="0" max="23" x-model="driveForm.hour" class="inp text-sm"></div>
+            <div><label class="lbl">الاحتفاظ بآخر (نسخة)</label><input type="number" min="1" x-model="driveForm.keep" class="inp text-sm"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button @click="saveAutoBackup()" class="py-2 bg-slate-800 text-white rounded-xl font-black text-xs">حفظ الإعداد</button>
+            <button @click="backupToDrive()" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">نسخة على Drive الآن</button>
+          </div>
+          <p x-show="setting('Last_Drive_Backup', '')" class="text-[11px] font-bold text-slate-500" x-text="'آخر نسخة على Drive: ' + driveLastText"></p>
+          <a x-show="setting('Drive_Folder_Url', '')" :href="setting('Drive_Folder_Url', '')" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ على Drive</a>
+          <p class="text-[10px] font-bold text-slate-400">لو ظهر خطأ صلاحيات: افتح محرر Apps Script وشغّل الدالة setup مرة واحدة ووافق على صلاحية Google Drive.</p>
+        </div>
+        <button @click="openAudit()" class="w-full py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-clock-rotate-left ml-1"></i> سجل التعديلات والحذف</button>
       </div>
 
       <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
@@ -714,19 +845,21 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       </div>
 
       <div x-show="isAdmin" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
-        <p class="font-black"><i class="fa-solid fa-users ml-1 text-amber-600"></i> المستخدمين</p>
+        <p class="font-black"><i class="fa-solid fa-users ml-1 text-amber-600"></i> المستخدمين والصلاحيات</p>
+        <p class="text-[10px] font-bold text-slate-400">الموظف المرتبط بمخزن يرى بيانات مخزنه وعملياته فقط، ويتعامل على خزنة مخزنه أو عهدته الشخصية. التكاليف والأرباح وأرصدة الخزائن والعملاء لا تظهر للموظف.</p>
         <template x-for="u in data.Users" :key="u.Username">
           <div class="flex justify-between items-center p-3 bg-slate-50 rounded-2xl">
-            <p class="font-black text-sm"><span x-text="u.Username"></span> <span class="text-[10px] text-slate-400" x-text="u.Role === 'admin' ? '(مدير)' : '(موظف)'"></span></p>
-            <button x-show="u.Username !== user.username" @click="confirmDelete('deleteUser', u.Username, 'حذف المستخدم ' + u.Username + '؟', 'username')" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>
+            <div>
+              <p class="font-black text-sm" x-text="u.Username"></p>
+              <p class="text-[10px] font-bold text-slate-400" x-text="u.Role === 'admin' ? 'مدير - كل الصلاحيات' : 'موظف - ' + (u.Warehouse_ID ? whName(u.Warehouse_ID) : 'كل المخازن')"></p>
+            </div>
+            <div class="flex gap-3">
+              <button @click="openUserModal(u)" class="text-slate-400"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="u.Username !== user.username" @click="confirmDelete('deleteUser', u.Username, 'حذف المستخدم ' + u.Username + '؟', 'username')" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>
+            </div>
           </div>
         </template>
-        <div class="grid grid-cols-2 gap-2">
-          <input type="text" x-model="userForm.username" placeholder="اسم المستخدم" class="inp text-sm">
-          <input type="text" x-model="userForm.password" placeholder="كلمة المرور" class="inp text-sm">
-          <select x-model="userForm.role" class="inp text-sm"><option value="worker">موظف</option><option value="admin">مدير</option></select>
-          <button @click="addUser()" class="bg-slate-800 text-white rounded-2xl font-black text-sm">إضافة مستخدم</button>
-        </div>
+        <button @click="openUserModal()" class="w-full py-3 bg-slate-800 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-user-plus ml-1"></i> إضافة مستخدم</button>
       </div>
 
       <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
@@ -756,77 +889,97 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 <datalist id="expCatList"><template x-for="c in expCategories" :key="c"><option :value="c"></option></template></datalist>
 <datalist id="matCatList"><template x-for="c in matCategories" :key="c"><option :value="c"></option></template></datalist>
 
-<!-- ===================== نافذة الحركة (شراء/بيع) ===================== -->
-<div x-show="txModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+<!-- ===================== نافذة الفاتورة (شراء / بيع متعددة الأصناف) ===================== -->
+<div x-show="invModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] overflow-y-auto custom-scrollbar">
     <div class="flex justify-between items-center mb-4">
-      <h3 class="font-black text-xl" :class="txForm.Type === 'شراء' ? 'text-emerald-700' : 'text-blue-700'" x-text="(txForm.ID ? 'تعديل ' : '') + (txForm.Type === 'شراء' ? 'شراء / توريد' : 'بيع')"></h3>
-      <button @click="txModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+      <h3 class="font-black text-xl" :class="invForm.Type === 'شراء' ? 'text-emerald-700' : 'text-blue-700'" x-text="(invForm.ID ? 'تعديل فاتورة ' : 'فاتورة ') + invForm.Type"></h3>
+      <button @click="invModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-3">
       <div class="flex gap-2">
-        <button @click="setTxType('شراء')" :class="txForm.Type === 'شراء' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">شراء</button>
-        <button @click="setTxType('بيع')" :class="txForm.Type === 'بيع' ? 'bg-blue-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">بيع</button>
+        <button @click="setInvType('شراء')" :class="invForm.Type === 'شراء' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">شراء</button>
+        <button @click="setInvType('بيع')" :class="invForm.Type === 'بيع' ? 'bg-blue-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">بيع</button>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="lbl">المخزن</label>
-          <select x-model="txForm.Warehouse_ID" @change="onTxWarehouseChange()" class="inp">
-            <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          <select x-model="invForm.Warehouse_ID" @change="onInvWarehouseChange()" class="inp">
+            <template x-for="w in myWarehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
           </select>
         </div>
         <div>
-          <label class="lbl" x-text="txForm.Type === 'شراء' ? 'المورد' : 'العميل'"></label>
-          <input type="text" x-model="txForm.Party" list="partiesList" :placeholder="txForm.Type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي'" class="inp">
+          <label class="lbl" x-text="invForm.Type === 'شراء' ? 'المورد' : 'العميل'"></label>
+          <input type="text" x-model="invForm.Party" list="partiesList" :placeholder="invForm.Type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي'" class="inp">
         </div>
+        <div><label class="lbl">رقم العربية</label><input type="text" x-model="invForm.Truck_No" placeholder="اختياري" class="inp"></div>
+        <div><label class="lbl">السواق</label><input type="text" x-model="invForm.Driver" placeholder="اختياري" class="inp"></div>
       </div>
-      <div>
-        <label class="lbl">الصنف</label>
-        <select x-model="txForm.Material_ID" @change="txForm.Pack_Name = ''; onMaterialChange()" class="inp">
-          <option value="">-- اختر الصنف --</option>
-          <template x-for="m in sortedMaterials" :key="m.ID"><option :value="m.ID" x-text="(m.Category ? m.Category + ' / ' : '') + m.Name + ' (متاح: ' + fmt(stockIn(m.ID, txForm.Warehouse_ID)) + ' ' + m.Unit + ')'"></option></template>
-        </select>
-      </div>
-      <div x-show="selectedMaterial && packs(selectedMaterial).length">
-        <label class="lbl" x-text="txForm.Type === 'شراء' ? 'الشراء بـ' : 'البيع بـ'"></label>
-        <select x-model="txForm.Pack_Name" @change="onMaterialChange()" class="inp">
-          <option value="" x-text="selectedMaterial ? selectedMaterial.Unit : ''"></option>
-          <template x-for="p in packs(selectedMaterial)" :key="p.Name"><option :value="p.Name" x-text="p.Name + ' (' + fmt(p.Factor) + ' ' + selectedMaterial.Unit + ')'"></option></template>
-        </select>
-      </div>
-      <label x-show="!txForm.Pack_Name" class="flex items-center gap-2 cursor-pointer text-xs font-black"><input type="checkbox" x-model="txForm.useScale" class="w-4 h-4 accent-amber-600"> وزن بالميزان (قائم - فارغ)</label>
-      <div x-show="txForm.useScale && !txForm.Pack_Name" class="grid grid-cols-2 gap-2">
-        <div><label class="lbl">الوزن القائم</label><input type="number" step="any" x-model="txForm.Gross" class="inp"></div>
-        <div><label class="lbl">وزن الفارغ</label><input type="number" step="any" x-model="txForm.Tare" class="inp"></div>
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="lbl" x-text="'الكمية (' + txUnitName + ')'"></label>
-          <input type="number" step="any" :value="txUnits" @input="txForm.Qty = $event.target.value" :readonly="txForm.useScale && !txForm.Pack_Name" :class="txForm.useScale && !txForm.Pack_Name ? 'opacity-60' : ''" class="inp">
+
+      <template x-for="(l, i) in invForm.lines" :key="l.key">
+        <div class="p-3 bg-slate-50 rounded-2xl space-y-2 border border-slate-200">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-black text-slate-500" x-text="'الصنف ' + (i + 1)"></span>
+            <button x-show="invForm.lines.length > 1" @click="invForm.lines.splice(i, 1)" class="text-[11px] font-black text-rose-600"><i class="fa-solid fa-xmark ml-1"></i> حذف السطر</button>
+          </div>
+          <select x-model="l.Material_ID" @change="l.Pack_Name = ''; onLineMaterial(l)" class="inp bg-white">
+            <option value="">-- اختر الصنف --</option>
+            <template x-for="m in sortedMaterials" :key="m.ID"><option :value="m.ID" x-text="(m.Category ? m.Category + ' / ' : '') + m.Name + ' (متاح: ' + fmt(stockIn(m.ID, invForm.Warehouse_ID)) + ' ' + m.Unit + ')'"></option></template>
+          </select>
+          <div x-show="lineMat(l) && packs(lineMat(l)).length">
+            <select x-model="l.Pack_Name" @change="onLineMaterial(l)" class="inp bg-white">
+              <option value="" x-text="'بالـ' + (lineMat(l) ? lineMat(l).Unit : '')"></option>
+              <template x-for="p in packs(lineMat(l))" :key="p.Name"><option :value="p.Name" x-text="'بالـ' + p.Name + ' (' + fmt(p.Factor) + ' ' + unitOf(l.Material_ID) + ')'"></option></template>
+            </select>
+          </div>
+          <label x-show="!l.Pack_Name" class="flex items-center gap-2 cursor-pointer text-xs font-black"><input type="checkbox" x-model="l.useScale" class="w-4 h-4 accent-amber-600"> وزن بالميزان (قائم - فارغ)</label>
+          <div x-show="l.useScale && !l.Pack_Name" class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">الوزن القائم</label><input type="number" step="any" x-model="l.Gross" class="inp bg-white"></div>
+            <div><label class="lbl">وزن الفارغ</label><input type="number" step="any" x-model="l.Tare" class="inp bg-white"></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 items-end">
+            <div>
+              <label class="lbl" x-text="'الكمية (' + lineUnitName(l) + ')'"></label>
+              <input type="number" step="any" :value="lineUnits(l)" @input="l.Qty = $event.target.value" :readonly="l.useScale && !l.Pack_Name" :class="l.useScale && !l.Pack_Name ? 'opacity-60' : ''" class="inp bg-white">
+            </div>
+            <div><label class="lbl" x-text="'سعر ال' + lineUnitName(l)"></label><input type="number" step="any" x-model="l.Unit_Price" class="inp bg-white"></div>
+            <div class="text-left pb-2"><p class="lbl">القيمة</p><p class="font-black tabular-nums" x-text="fmt(lineTotal(l))"></p></div>
+          </div>
+          <p x-show="l.Pack_Name && lineBase(l) > 0" class="text-[11px] font-black text-amber-700" x-text="'= ' + fmt(lineBase(l)) + ' ' + (lineMat(l) ? lineMat(l).Unit : '')"></p>
         </div>
-        <div><label class="lbl" x-text="'سعر ال' + txUnitName"></label><input type="number" step="any" x-model="txForm.Unit_Price" class="inp"></div>
-      </div>
-      <p x-show="txForm.Pack_Name && txBaseQty > 0" class="text-xs font-black text-amber-700" x-text="(txForm.Type === 'بيع' ? 'سيُخصم من المخزن: ' : 'سيُضاف للمخزن: ') + fmt(txBaseQty) + ' ' + (selectedMaterial ? selectedMaterial.Unit : '')"></p>
+      </template>
+      <button @click="invForm.lines.push(newLine())" class="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-2xl font-black text-sm text-slate-500"><i class="fa-solid fa-plus ml-1"></i> إضافة صنف آخر</button>
+
+      <template x-for="msg in invShortages" :key="msg"><p class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation ml-1"></i><span x-text="msg"></span></p></template>
       <div class="p-4 bg-slate-900 text-white rounded-2xl flex justify-between items-center">
-        <span class="font-black text-sm">الإجمالي</span>
-        <span class="font-black text-2xl tabular-nums" x-text="fmt(txTotal) + ' ج'"></span>
+        <span class="font-black text-sm" x-text="'إجمالي الفاتورة (' + invForm.lines.length + ' صنف)'"></span>
+        <span class="font-black text-2xl tabular-nums" x-text="fmt(invTotal) + ' ج'"></span>
       </div>
-      <p x-show="txForm.Type === 'بيع' && selectedMaterial && txBaseQty > txAvailable" class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation"></i> الكمية أكبر من المتاح في هذا المخزن</p>
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="lbl">المدفوع (فارغ = كامل المبلغ)</label><input type="number" step="any" x-model="txForm.Paid" :placeholder="fmt(txTotal)" class="inp"></div>
+        <div><label class="lbl">المدفوع (فارغ = كامل المبلغ)</label><input type="number" step="any" x-model="invForm.Paid" :placeholder="fmt(invTotal)" class="inp"></div>
         <div>
-          <label class="lbl" x-text="txForm.Type === 'شراء' ? 'الدفع من' : 'الاستلام في'"></label>
-          <select x-model="txForm.Source" class="inp">
-            <template x-for="o in moneyOptions(txForm.Type === 'شراء')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template>
+          <label class="lbl" x-text="invForm.Type === 'شراء' ? 'الدفع من' : 'الاستلام في'"></label>
+          <select x-model="invForm.Source" class="inp">
+            <template x-for="o in moneyOptions(invForm.Type === 'شراء')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template>
           </select>
         </div>
       </div>
-      <p x-show="txForm.Paid !== '' && txTotal - num(txForm.Paid) > 0" class="text-xs font-black text-amber-700" x-text="'المتبقي آجل: ' + fmt(txTotal - num(txForm.Paid)) + ' ج'"></p>
+      <p x-show="invForm.Paid !== '' && invTotal - num(invForm.Paid) > 0" class="text-xs font-black text-amber-700" x-text="'المتبقي آجل: ' + fmt(invTotal - num(invForm.Paid)) + ' ج'"></p>
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="lbl">التاريخ</label><input type="date" x-model="txForm.Date" class="inp"></div>
-        <div><label class="lbl">ملاحظات</label><input type="text" x-model="txForm.Notes" placeholder="رقم العربية..." class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="invForm.Date" class="inp"></div>
+        <div><label class="lbl">ملاحظات</label><input type="text" x-model="invForm.Notes" class="inp"></div>
       </div>
-      <button @click="saveTx()" class="w-full py-4 text-white rounded-2xl font-black text-lg" :class="txForm.Type === 'شراء' ? 'bg-emerald-600' : 'bg-blue-600'" x-text="txForm.ID ? 'حفظ التعديل' : 'حفظ الحركة'"></button>
+      <div class="p-3 bg-slate-50 rounded-2xl space-y-2">
+        <label class="text-xs font-black text-slate-600 flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-camera"></i> صور العربية / البضاعة (تُرفع على Google Drive)
+          <input type="file" accept="image/*" capture="environment" multiple @change="addPhotos($event)" class="hidden">
+          <span class="mini bg-white border">إضافة صورة</span>
+        </label>
+        <div x-show="invForm.Photos.length || invForm.newPhotos.length" class="flex gap-2 flex-wrap">
+          <template x-for="(pid, i) in invForm.Photos" :key="pid"><div class="relative"><img :src="photoThumb(pid)" alt="" class="w-16 h-16 object-cover rounded-xl bg-slate-200"><button @click="invForm.Photos.splice(i, 1)" class="absolute -top-1 -left-1 w-5 h-5 bg-rose-600 text-white rounded-full text-[10px]">×</button></div></template>
+          <template x-for="(src, i) in invForm.newPhotos" :key="i"><div class="relative"><img :src="src" alt="" class="w-16 h-16 object-cover rounded-xl"><button @click="invForm.newPhotos.splice(i, 1)" class="absolute -top-1 -left-1 w-5 h-5 bg-rose-600 text-white rounded-full text-[10px]">×</button></div></template>
+        </div>
+      </div>
+      <button @click="saveInvoice()" class="w-full py-4 text-white rounded-2xl font-black text-lg" :class="invForm.Type === 'شراء' ? 'bg-emerald-600' : 'bg-blue-600'" x-text="invForm.ID ? 'حفظ التعديل' : 'حفظ الفاتورة'"></button>
     </div>
   </div>
 </div>
@@ -855,7 +1008,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <div>
           <label class="lbl" x-text="moveForm.Type === 'نقل' ? 'من مخزن' : 'المخزن'"></label>
           <select x-model="moveForm.From_Warehouse" class="inp">
-            <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+            <template x-for="w in myWarehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
           </select>
         </div>
         <div x-show="moveForm.Type === 'نقل'">
@@ -870,7 +1023,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <label class="lbl">الوحدة</label>
         <select x-model="moveForm.Pack_Name" class="inp">
           <option value="" x-text="moveMat ? moveMat.Unit : ''"></option>
-          <template x-for="p in packs(moveMat)" :key="p.Name"><option :value="p.Name" x-text="p.Name + ' (' + fmt(p.Factor) + ' ' + moveMat.Unit + ')'"></option></template>
+          <template x-for="p in packs(moveMat)" :key="p.Name"><option :value="p.Name" x-text="p.Name + ' (' + fmt(p.Factor) + ' ' + unitOf(moveForm.Material_ID) + ')'"></option></template>
         </select>
       </div>
       <p x-show="moveForm.Material_ID" class="text-xs font-black text-slate-500" x-text="'الرصيد الدفتري في ' + whName(moveForm.From_Warehouse) + ': ' + fmt(moveAvailable) + ' ' + unitOf(moveForm.Material_ID) + (moveMat && packs(moveMat).length ? ' = ' + packText(moveMat, moveAvailable) : '')"></p>
@@ -1161,7 +1314,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 <div x-show="wtxModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
     <h3 class="font-black text-xl mb-1" x-text="(wtxForm.ID ? 'تعديل: ' : '') + wtxForm.Type + ' - ' + workerName(wtxForm.Worker_ID)"></h3>
-    <p class="text-[11px] font-bold text-slate-400 mb-4" x-text="'الرصيد الحالي: ' + workerText(workerBalance(wtxForm.Worker_ID))"></p>
+    <p x-show="!limited" class="text-[11px] font-bold text-slate-400 mb-4" x-text="'الرصيد الحالي: ' + workerText(workerBalance(wtxForm.Worker_ID))"></p>
     <div class="space-y-3">
       <div class="flex gap-2">
         <button @click="wtxForm.Type = 'سلفة'" :class="wtxForm.Type === 'سلفة' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">سلفة</button>
@@ -1192,7 +1345,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
     <h3 class="font-black text-xl mb-4" x-text="(salForm.ID ? 'تعديل راتب: ' : 'صرف راتب: ') + workerName(salForm.Worker_ID)"></h3>
     <div class="space-y-3">
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="lbl">عن شهر</label><input type="month" x-model="salForm.Period" class="inp"></div>
+        <div><label class="lbl">عن شهر</label><input type="month" x-model="salForm.Period" @change="salFromAttendance()" class="inp"></div>
         <div x-show="salWorker && salWorker.Pay_Type === 'يومي'"><label class="lbl" x-text="'عدد الأيام × ' + fmt(salWorker && salWorker.Rate)"></label><input type="number" step="any" x-model="salForm.Days" @input="salForm.Gross = round(num(salForm.Days) * num(salWorker.Rate)); salSuggest()" class="inp"></div>
       </div>
       <p x-show="salAlreadyPaid" class="text-[11px] font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation"></i> تم صرف راتب لهذا العامل عن نفس الشهر من قبل</p>
@@ -1436,6 +1589,155 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   </div>
 </div>
 
+<!-- ===================== لوحة أسعار اليوم ===================== -->
+<div x-show="priceBoard.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-black text-xl"><i class="fa-solid fa-tags ml-1 text-amber-600"></i> أسعار اليوم</h3>
+      <button @click="priceBoard.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <label class="flex items-center gap-2 text-xs font-black mb-2"><input type="checkbox" x-model="priceBoard.scalePacks" class="w-4 h-4 accent-amber-600"> تعديل أسعار العبوات بنفس نسبة التغيير</label>
+    <div class="overflow-auto custom-scrollbar flex-1">
+      <table class="w-full text-xs">
+        <thead class="bg-slate-50 text-slate-500 sticky top-0"><tr><th class="p-2 text-right">الصنف</th><th class="p-2">شراء</th><th class="p-2">بيع</th><th class="p-2">التغيير</th></tr></thead>
+        <tbody>
+          <template x-for="r in priceBoard.rows" :key="r.id">
+            <tr class="border-t font-bold" :class="(num(r.buy) !== r.oldBuy || num(r.sell) !== r.oldSell) ? 'bg-amber-50' : ''">
+              <td class="p-2"><span x-text="r.name"></span><p class="text-[10px] text-slate-400" x-text="'/ ' + r.unit"></p></td>
+              <td class="p-1"><input type="number" step="any" x-model="r.buy" class="w-24 inp inp-sm text-center"></td>
+              <td class="p-1"><input type="number" step="any" x-model="r.sell" class="w-24 inp inp-sm text-center"></td>
+              <td class="p-2 text-center text-[10px]" :class="r.change > 0 ? 'text-emerald-700' : (r.change < 0 ? 'text-rose-600' : 'text-slate-400')" x-text="r.change ? (r.change > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(r.change)) : '—'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-[10px] font-bold text-slate-400 mt-2">"التغيير" = فرق سعر البيع عن آخر تعديل مسجّل.</p>
+    <button @click="savePriceBoard()" class="w-full mt-2 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ الأسعار المعدّلة</button>
+  </div>
+</div>
+
+<!-- ===================== سجل أسعار صنف ===================== -->
+<div x-show="priceHist.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] overflow-y-auto custom-scrollbar viz">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-black text-xl" x-text="'سجل أسعار: ' + (materialById(priceHist.id) ? materialById(priceHist.id).Name : '')"></h3>
+      <button @click="priceHist.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex gap-4 text-[11px] font-bold text-slate-600 mb-1">
+      <template x-for="s in priceSeries.series" :key="s.name"><span class="flex items-center gap-1"><span class="inline-block w-3 rounded" :style="'background:' + s.color + ';height:3px'"></span><span x-text="s.name"></span></span></template>
+    </div>
+    <div class="relative" @pointermove="chartMove($event, 'price', priceSeries.labels.length)" @pointerleave="hover.price = null">
+      <div x-html="lineChart('price', priceSeries)"></div>
+      <div x-show="hover.price !== null && priceSeries.labels[hover.price] !== undefined" class="absolute top-0 bg-white border shadow-lg rounded-xl px-3 py-2 text-[11px] pointer-events-none whitespace-nowrap" :style="tipStyle('price', priceSeries.labels.length)">
+        <p class="font-black text-slate-500" x-text="priceSeries.labels[hover.price]"></p>
+        <template x-for="s in priceSeries.series" :key="s.name"><p><b class="tabular-nums" x-text="fmt(s.values[hover.price])"></b> <span class="text-slate-500" x-text="s.name"></span></p></template>
+      </div>
+    </div>
+    <table class="w-full text-xs mt-3">
+      <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">التاريخ</th><th class="p-2">شراء</th><th class="p-2">بيع</th><th class="p-2">بواسطة</th></tr></thead>
+      <tbody><template x-for="r in priceRows.slice().reverse()" :key="r.ID"><tr class="border-t font-bold"><td class="p-2" x-text="fmtDate(r.Date, true)"></td><td class="p-2 text-center" x-text="fmt(r.Buy_Price)"></td><td class="p-2 text-center" x-text="fmt(r.Sell_Price)"></td><td class="p-2 text-center text-slate-400" x-text="r.User"></td></tr></template></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===================== الحضور ===================== -->
+<div x-show="attW.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-black text-xl"><i class="fa-solid fa-calendar-check ml-1 text-sky-600"></i> تسجيل الحضور</h3>
+      <button @click="attW.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex gap-2 mb-3">
+      <input type="date" x-model="attW.day" @change="loadAttDay()" :max="today()" class="inp flex-1">
+      <button @click="attW.rows.forEach(r => r.status = 'حاضر')" class="mini bg-emerald-50 text-emerald-700">الكل حاضر</button>
+    </div>
+    <div class="overflow-auto custom-scrollbar flex-1 space-y-2">
+      <template x-for="r in attW.rows" :key="r.id">
+        <div class="p-2 bg-slate-50 rounded-xl flex justify-between items-center gap-2">
+          <div><p class="font-black text-sm" x-text="r.name"></p><p class="text-[10px] text-slate-400 font-bold" x-text="r.payType === 'يومي' ? 'يومية' : 'شهري'"></p></div>
+          <div class="flex gap-1">
+            <template x-for="st in ['حاضر', 'نصف يوم', 'غائب']" :key="st">
+              <button @click="r.status = r.status === st ? '' : st" class="mini" :class="r.status === st ? (st === 'حاضر' ? 'bg-emerald-600 text-white' : st === 'غائب' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-500 border'" x-text="st"></button>
+            </template>
+          </div>
+        </div>
+      </template>
+      <p x-show="!attW.rows.length" class="text-center text-slate-400 font-bold py-6">لا يوجد عمال</p>
+    </div>
+    <button @click="saveAttendance()" class="w-full mt-3 py-3 bg-sky-600 text-white rounded-2xl font-black">حفظ الحضور</button>
+  </div>
+</div>
+
+<!-- ===================== سجل التعديلات ===================== -->
+<div x-show="auditW.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-black text-xl"><i class="fa-solid fa-clock-rotate-left ml-1 text-amber-600"></i> سجل التعديلات والحذف</h3>
+      <button @click="auditW.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex gap-2 mb-3">
+      <template x-for="f in ['', 'تعديل', 'حذف', 'إقفال فترة', 'استرجاع نسخة']" :key="f">
+        <button @click="auditW.filter = f" :class="auditW.filter === f ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'" class="chip" x-text="f || 'الكل'"></button>
+      </template>
+    </div>
+    <div class="overflow-auto custom-scrollbar flex-1 space-y-2">
+      <template x-for="r in auditW.rows.filter(x => !auditW.filter || x.Action === auditW.filter)" :key="r.ID">
+        <div class="p-3 bg-slate-50 rounded-xl">
+          <div class="flex justify-between items-center">
+            <p class="font-black text-sm"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="r.Action === 'حذف' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'" x-text="r.Action"></span><span x-text="SHEET_AR[r.Sheet] || r.Sheet"></span></p>
+            <span class="text-[10px] font-bold text-slate-400" x-text="fmtDate(r.Date, true) + ' - ' + r.User"></span>
+          </div>
+          <template x-for="line in auditLines(r)" :key="line"><p class="text-[11px] font-bold text-slate-600 mt-1" x-text="line"></p></template>
+        </div>
+      </template>
+      <p x-show="!auditW.rows.length" class="text-center text-slate-400 font-bold py-6">لا توجد سجلات</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== مستخدم ===================== -->
+<div x-show="userModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3">
+    <h3 class="font-black text-xl" x-text="userForm.edit ? 'تعديل مستخدم: ' + userForm.username : 'إضافة مستخدم'"></h3>
+    <div x-show="!userForm.edit"><label class="lbl">اسم المستخدم</label><input type="text" x-model="userForm.username" class="inp"></div>
+    <div><label class="lbl" x-text="userForm.edit ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)' : 'كلمة المرور'"></label><input type="text" x-model="userForm.password" class="inp"></div>
+    <div><label class="lbl">الصلاحية</label><select x-model="userForm.role" class="inp"><option value="worker">موظف</option><option value="admin">مدير</option></select></div>
+    <div x-show="userForm.role !== 'admin'">
+      <label class="lbl">المخزن المسموح</label>
+      <select x-model="userForm.warehouse" class="inp"><option value="">كل المخازن</option><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+    </div>
+    <div class="flex gap-2">
+      <button @click="userModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+      <button @click="saveUser()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== العمليات المحفوظة على الجهاز ===================== -->
+<div x-show="queueModal" x-cloak class="fixed inset-0 z-[600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3 max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-center">
+      <h3 class="font-black text-xl">العمليات المحفوظة على الجهاز</h3>
+      <button @click="queueModal = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <template x-for="q in queue" :key="q.ref">
+      <div class="p-3 bg-amber-50 rounded-xl text-xs font-bold"><p class="font-black" x-text="q.label"></p><p class="text-slate-500" x-text="'في انتظار الإرسال - ' + fmtDate(q.at, true)"></p></div>
+    </template>
+    <template x-for="(q, i) in failedQueue" :key="q.ref">
+      <div class="p-3 bg-rose-50 rounded-xl text-xs font-bold space-y-1">
+        <p class="font-black" x-text="q.label"></p>
+        <p class="text-rose-700" x-text="'رفضها الخادم: ' + q.error"></p>
+        <div class="flex gap-2">
+          <button @click="retryFailed(i)" class="mini bg-white">إعادة المحاولة</button>
+          <button @click="failedQueue.splice(i, 1); saveQueue()" class="mini bg-white text-rose-600">تجاهل</button>
+        </div>
+      </div>
+    </template>
+    <p x-show="!queue.length && !failedQueue.length" class="text-center text-slate-400 font-bold">لا توجد عمليات معلّقة</p>
+  </div>
+</div>
+
 <!-- ===================== نافذة رابط الاتصال (قبل الدخول) ===================== -->
 <div x-show="apiModal" x-cloak class="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3">
@@ -1470,9 +1772,27 @@ const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.m
 const SHEET_LABELS = {
   Warehouses: 'المخازن', Cashboxes: 'الخزائن', Materials: 'الأصناف', Stock: 'أرصدة المخازن', Transactions: 'البيع والشراء',
   StockMoves: 'النقل والهالك والجرد', Payments: 'السندات', Expenses: 'المصروفات', Advances: 'السلف والعهد', CashTransfers: 'تحويلات الخزائن',
-  Workers: 'العمال', WorkerTx: 'حركات العمال والرواتب', Parties: 'العملاء والموردين', Periods: 'الفترات المقفلة', Users: 'المستخدمين', Settings: 'الإعدادات'
+  Workers: 'العمال', WorkerTx: 'حركات العمال والرواتب', Attendance: 'الحضور', Parties: 'العملاء والموردين', Prices: 'سجل الأسعار', Periods: 'الفترات المقفلة', AuditLog: 'سجل التعديلات', Users: 'المستخدمين', Settings: 'الإعدادات'
 };
-const EMPTY_DATA = () => ({ Warehouses: [], Cashboxes: [], Materials: [], Stock: [], Transactions: [], StockMoves: [], Payments: [], Expenses: [], Advances: [], CashTransfers: [], Workers: [], WorkerTx: [], Parties: [], Periods: [], Settings: [], Users: [] });
+const EMPTY_DATA = () => ({ Warehouses: [], Cashboxes: [], Materials: [], Stock: [], Transactions: [], StockMoves: [], Payments: [], Expenses: [], Advances: [], CashTransfers: [], Workers: [], WorkerTx: [], Attendance: [], Parties: [], Prices: [], Periods: [], Settings: [], Users: [] });
+const SHEET_AR = Object.assign({}, SHEET_LABELS, { Transactions: 'فاتورة بيع/شراء', AuditLog: 'السجل', Attendance: 'الحضور', Prices: 'الأسعار', 'الكل': 'كل البيانات' });
+const STATUS_DAYS = { 'حاضر': 1, 'نصف يوم': 0.5, 'غائب': 0 };
+const QUEUE_KEY = 'scrap_queue', FAILED_KEY = 'scrap_failed', CACHE_KEY = 'scrap_cache';
+/* حساب مرة واحدة لكل نسخة بيانات (يُعاد عند تحميل بيانات جديدة) */
+const MEMO = new Map();
+function memo(key, src, fn) {
+  const raw = window.Alpine && Alpine.raw ? Alpine.raw(src) : src;
+  const m = MEMO.get(key);
+  if (m && m.src === raw) return m.val;
+  const val = fn();
+  MEMO.set(key, { src: raw, val });
+  return val;
+}
+function niceStep(raw) {
+  if (!(raw > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
 
 /* SHA-256 بديل للمتصفحات التي لا توفر crypto.subtle (صفحة غير آمنة / ملف محلي) */
 function sha256Fallback(bytes) {
@@ -1546,7 +1866,11 @@ function scrapApp() {
 
     apiModal: false,
     apiForm: { url: '', status: '', ok: false },
-    txModal: { show: false }, txForm: { Source: '', Pack_Name: '' },
+    invModal: { show: false }, invForm: { Source: '', lines: [], Photos: [], newPhotos: [] }, lineKey: 0,
+    priceBoard: { show: false, rows: [], scalePacks: true }, priceHist: { show: false, id: '' },
+    attW: { show: false, day: '', rows: [] }, auditW: { show: false, rows: [], filter: '' },
+    userModal: { show: false }, queueModal: false, queue: [], failedQueue: [], online: true, flushing: false,
+    hover: { daily: null, price: null }, showDailyTable: false, driveForm: { enabled: false, hour: 2, keep: 30 },
     moveModal: { show: false }, moveForm: { Pack_Name: '' },
     matModal: { show: false }, matForm: { Packages: [] },
     whModal: { show: false }, whForm: {},
@@ -1566,7 +1890,7 @@ function scrapApp() {
     restoreW: { show: false, backup: null, counts: [], error: '', code: '', input: '' },
     backupDirName: '', lastBackup: '',
     settingsForm: { Shop_Name: '', Shop_Phone: '' },
-    userForm: { username: '', password: '', role: 'worker' },
+    userForm: { username: '', password: '', role: 'worker', warehouse: '' },
     pwForm: { oldPassword: '', newPassword: '' },
 
     /* ---------- التهيئة ---------- */
@@ -1576,12 +1900,18 @@ function scrapApp() {
       this.defaultWh = this.storageGet('scrap_default_wh') || '';
       this.setMonth();
       kv.get('dir').then(h => { if (h) this.backupDirName = h.name; });
+      try { this.queue = JSON.parse(this.storageGet(QUEUE_KEY) || '[]'); this.failedQueue = JSON.parse(this.storageGet(FAILED_KEY) || '[]'); } catch (e) { this.queue = []; this.failedQueue = []; }
+      this.online = navigator.onLine !== false;
+      window.addEventListener('online', () => { this.online = true; this.flushQueue(); });
+      window.addEventListener('offline', () => { this.online = false; });
+      setInterval(() => { if (this.isLoggedIn && this.queue.length) this.flushQueue(); }, 30000);
       const saved = this.storageGet(SESSION_KEY);
       if (saved && this.apiUrl) {
         try {
           const s = JSON.parse(saved);
           this.user = s.user; this.token = s.token; this.isLoggedIn = true;
-          this.fetchData();
+          try { const c = JSON.parse(this.storageGet(CACHE_KEY) || 'null'); if (c && c.user === s.user.username) this.applyData(c.data, false); } catch (e) {}
+          this.fetchData().then(() => this.flushQueue());
         } catch (e) { this.storageRemove(SESSION_KEY); }
       }
     },
@@ -1623,33 +1953,69 @@ function scrapApp() {
     uniq(list) { return [...new Set(list.map(x => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')); },
 
     /* ---------- الاتصال بالسكريبت ---------- */
-    async callApi(action, data = {}, url) {
+    async callApi(action, data = {}, url, opts = {}) {
       const target = url || this.apiUrl;
       if (!target) { this.notify('اضبط رابط Google Apps Script من الإعدادات أولاً', 'error'); return { success: false, error: 'no url' }; }
       try {
         const res = await fetch(target, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, data, token: this.token })
+          body: JSON.stringify({ action, data, token: this.token, ref: opts.ref || '', withData: !!opts.withData })
         });
         const json = await res.json();
+        this.online = true;
         if (json && json.authError) { this.notify(json.error, 'error'); this.logout(); }
         return json;
       } catch (e) {
-        return { success: false, error: 'فشل الاتصال بالخادم. تأكد من الرابط والإنترنت.' };
+        if (navigator.onLine === false) this.online = false;
+        return { success: false, offline: true, error: 'لا يوجد اتصال بالإنترنت أو الخادم لا يستجيب' };
       }
     },
-    async run(action, payload, okMsg) {
+    uuid() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); },
+    /* opts.queue: لو انقطع الإنترنت تُحفظ العملية على الجهاز وتُرسل لاحقاً (للإضافات فقط) */
+    async run(action, payload, okMsg, opts = {}) {
+      const ref = this.uuid();
       this.loading = true;
-      const res = await this.callApi(action, payload);
+      const res = await this.callApi(action, payload, null, { ref, withData: true });
       this.loading = false;
       if (res && res.success) {
         if (okMsg) this.notify(okMsg);
-        await this.fetchData();
+        if (res.data) this.applyData(res.data); else await this.fetchData();
+        return true;
+      }
+      if (res && res.offline && opts.queue && !payload.ID) {
+        this.queue.push({ ref, action, data: payload, label: opts.label || okMsg || action, at: new Date().toISOString() });
+        this.saveQueue();
+        this.notify('لا يوجد إنترنت: تم حفظ العملية على الجهاز وستُرسل تلقائياً عند عودة الاتصال');
         return true;
       }
       if (res && !res.authError && res.error !== 'no url') this.notify(res.error || 'حدث خطأ', 'error');
       return false;
+    },
+    saveQueue() { this.storageSet(QUEUE_KEY, JSON.stringify(this.queue)); this.storageSet(FAILED_KEY, JSON.stringify(this.failedQueue)); },
+    async flushQueue() {
+      if (this.flushing || !this.queue.length || !this.isLoggedIn) return;
+      this.flushing = true;
+      let sent = 0, failed = 0;
+      while (this.queue.length) {
+        const it = this.queue[0];
+        const res = await this.callApi(it.action, it.data, null, { ref: it.ref });
+        if (!res || res.offline || res.authError) break;
+        this.queue.shift();
+        if (res.success) sent++; else { failed++; this.failedQueue.push({ ...it, error: res.error || 'خطأ' }); }
+        this.saveQueue();
+      }
+      this.flushing = false;
+      if (sent || failed) {
+        this.notify(failed ? 'تم إرسال ' + sent + ' عملية، و' + failed + ' عملية رفضها الخادم' : 'تم إرسال ' + sent + ' عملية محفوظة', failed ? 'error' : 'ok');
+        await this.fetchData();
+      }
+    },
+    retryFailed(i) { const it = this.failedQueue.splice(i, 1)[0]; this.queue.push({ ...it, ref: this.uuid(), error: undefined }); this.saveQueue(); this.flushQueue(); },
+    get queueBannerText() {
+      if (!this.online) return 'لا يوجد اتصال بالإنترنت' + (this.queue.length ? ' — ' + this.queue.length + ' عملية محفوظة على الجهاز' : '');
+      if (this.queue.length) return this.queue.length + ' عملية في انتظار الإرسال';
+      return this.failedQueue.length + ' عملية محفوظة رفضها الخادم';
     },
     validUrl(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/.test(String(u || '').trim()); },
     openApiModal() { this.apiForm = { url: this.apiUrl, status: '', ok: false }; this.apiModal = true; },
@@ -1683,7 +2049,7 @@ function scrapApp() {
         this.user = res.user; this.token = res.token; this.isLoggedIn = true; this.currentTab = 'home';
         this.storageSet(SESSION_KEY, JSON.stringify({ user: res.user, token: res.token }));
         this.loginForm.password = '';
-        this.fetchData();
+        this.fetchData().then(() => this.flushQueue());
       } else {
         this.notify(res && res.error || 'خطأ في تسجيل الدخول', 'error');
       }
@@ -1692,22 +2058,60 @@ function scrapApp() {
       this.storageRemove(SESSION_KEY);
       this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
       this.data = EMPTY_DATA();
+      this.storageRemove(CACHE_KEY);
     },
     async fetchData() {
       this.loading = true;
       const res = await this.callApi('getAllData');
       this.loading = false;
-      if (res && res.success) {
-        this.data = Object.assign(EMPTY_DATA(), res);
-        this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', '') };
-        if (this.defaultWh && !this.whById(this.defaultWh)) this.defaultWh = '';
-      } else if (res && !res.authError && res.error !== 'no url') {
-        this.notify(res.error || 'تعذر تحميل البيانات', 'error');
-      }
+      if (res && res.success) this.applyData(res);
+      else if (res && res.offline) this.notify('لا يوجد اتصال — يتم عرض آخر بيانات محفوظة', 'error');
+      else if (res && !res.authError && res.error !== 'no url') this.notify(res.error || 'تعذر تحميل البيانات', 'error');
+    },
+    applyData(res, cache = true) {
+      this.data = Object.assign(EMPTY_DATA(), res);
+      this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', '') };
+      this.driveForm = { enabled: this.setting('Auto_Backup', '') === 'نعم', hour: this.num(this.setting('Backup_Hour', 2)), keep: this.num(this.setting('Drive_Keep', 30)) };
+      if (this.defaultWh && !this.whById(this.defaultWh)) this.defaultWh = '';
+      if (cache) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ user: this.user.username, data: res })); } catch (e) {} }
     },
 
     /* ---------- مراجع ---------- */
     get isAdmin() { return this.user.role === 'admin'; },
+    get limited() { return !!this.data.limited; },
+    get myWarehouses() { const w = this.user.warehouse; return w && !this.isAdmin ? this.warehouses.filter(x => x.ID === w) : this.warehouses; },
+    /* الفواتير: تجميع سطور الأصناف حسب رقم الفاتورة */
+    get invoices() {
+      return memo('invoices', this.data.Transactions, () => {
+        const map = {}, list = [];
+        this.transactions.forEach(t => {
+          const id = t.Invoice_ID || t.ID;
+          let inv = map[id];
+          if (!inv) {
+            inv = map[id] = { ID: id, Type: t.Type, Date: t.Date, Party: t.Party, Warehouse_ID: t.Warehouse_ID, Cashbox_ID: t.Cashbox_ID, Advance_Holder: t.Advance_Holder, Notes: t.Notes, User: t.User, Edited_By: t.Edited_By, Truck_No: t.Truck_No, Driver: t.Driver, Photos: t.Photos, lines: [], Total: 0, Paid: 0, Cost: 0 };
+            list.push(inv);
+          }
+          inv.lines.push(t); inv.Total += this.num(t.Total); inv.Paid += this.num(t.Paid); inv.Cost += this.num(t.Cost_Total);
+        });
+        list.forEach(i => { i.Total = this.round(i.Total); i.Paid = this.round(i.Paid); });
+        return list;
+      });
+    },
+    /* كل الأرصدة مرة واحدة لكل تحميل بيانات (أسرع مع كثرة العمليات) */
+    get balances() {
+      return memo('balances', this.data, () => {
+        const last = rows => rows.length ? rows[rows.length - 1].balance : 0;
+        const b = { party: {}, cash: {}, holder: {}, worker: {} };
+        const names = new Set((this.data.Parties || []).map(p => String(p.Name).trim()));
+        this.transactions.forEach(t => names.add(String(t.Party).trim()));
+        (this.data.Payments || []).forEach(p => names.add(String(p.Party).trim()));
+        names.forEach(n => { if (n) b.party[n] = last(this.partyRows(n)); });
+        (this.data.Cashboxes || []).forEach(c => { b.cash[c.ID] = last(this.cashboxRows(c.ID)); });
+        this.holders.forEach(h => { b.holder[h] = last(this.holderRows(h)); });
+        (this.data.Workers || []).forEach(w => { b.worker[w.ID] = last(this.workerRows(w.ID)); });
+        return b;
+      });
+    },
     setting(key, def) { const s = (this.data.Settings || []).find(x => x.Key === key); return s && s.Value !== '' ? s.Value : def; },
     get shopName() { return this.setting('Shop_Name', '') || 'مخزن الخردة'; },
     get materials() { return this.data.Materials || []; },
@@ -1776,7 +2180,7 @@ function scrapApp() {
     },
 
     /* ---------- الخزائن والسلف ---------- */
-    cashboxBalance(id) { const rows = this.cashboxRows(id); return rows.length ? rows[rows.length - 1].balance : 0; },
+    cashboxBalance(id) { const b = this.balances.cash; if (id in b) return b[id]; const rows = this.cashboxRows(id); return rows.length ? rows[rows.length - 1].balance : 0; },
     get totalCash() { return (this.data.Cashboxes || []).reduce((s, c) => s + this.cashboxBalance(c.ID), 0); },
     get holders() {
       const set = new Set();
@@ -1785,7 +2189,7 @@ function scrapApp() {
       return [...set];
     },
     get holderSuggestions() { return [...new Set([...this.holders, ...(this.data.Users || []).map(u => String(u.Username))])]; },
-    holderBalance(name) { const rows = this.holderRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
+    holderBalance(name) { name = String(name || '').trim(); const b = this.balances.holder; if (name in b) return b[name]; const rows = this.holderRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
     holderText(b) { if (Math.abs(b) < 0.01) return 'مسوّاة'; return b > 0 ? 'التزام عليه ' + this.fmt(b) : 'له ' + this.fmt(-b) + ' (صرف من جيبه)'; },
     get totalAdvances() { return this.holders.reduce((s, h) => s + Math.max(this.holderBalance(h), 0), 0); },
     moneyOptions(allowAdvance) {
@@ -1815,7 +2219,7 @@ function scrapApp() {
       return this.workers.filter(w => (this.showInactive || w.Active !== 'لا') && (!q || String(w.Name).toLowerCase().includes(q) || String(w.Job).toLowerCase().includes(q)));
     },
     workerTxs(id) { return (this.data.WorkerTx || []).filter(t => String(t.Worker_ID) === String(id)); },
-    workerBalance(id) { const rows = this.workerRows(id); return rows.length ? rows[rows.length - 1].balance : 0; },
+    workerBalance(id) { const b = this.balances.worker; if (id in b) return b[id]; const rows = this.workerRows(id); return rows.length ? rows[rows.length - 1].balance : 0; },
     workerText(b) { if (Math.abs(b) < 0.01) return 'خالص'; return b > 0 ? 'له ' + this.fmt(b) : 'عليه ' + this.fmt(-b); },
     get workersLoans() { return this.workers.reduce((s, w) => s + Math.max(-this.workerBalance(w.ID), 0), 0); },
     lastSalaryText(id) {
@@ -1828,9 +2232,9 @@ function scrapApp() {
     inWh(whId) { return !this.filter.wh || String(whId) === String(this.filter.wh); },
     get stats() {
       const s = { buyTotal: 0, buyCount: 0, sellTotal: 0, sellCount: 0, grossProfit: 0, expenses: 0, salaries: 0, wasteLoss: 0, netProfit: 0 };
-      this.transactions.filter(t => this.inRange(t.Date) && this.inWh(this.txWh(t))).forEach(t => {
-        if (t.Type === 'شراء') { s.buyTotal += this.num(t.Total); s.buyCount++; }
-        else { s.sellTotal += this.num(t.Total); s.sellCount++; s.grossProfit += this.num(t.Total) - this.num(t.Cost_Total); }
+      this.invoices.filter(i => this.inRange(i.Date) && this.inWh(this.txWh(i))).forEach(i => {
+        if (i.Type === 'شراء') { s.buyTotal += i.Total; s.buyCount++; }
+        else { s.sellTotal += i.Total; s.sellCount++; s.grossProfit += i.Total - i.Cost; }
       });
       s.expenses = this.periodExpenses.reduce((a, e) => a + this.num(e.Amount), 0);
       s.salaries = (this.data.WorkerTx || []).filter(t => this.inRange(t.Date) && (!this.filter.wh || String(t.Warehouse_ID) === String(this.filter.wh))).reduce((a, t) => a + this.salaryCost(t), 0);
@@ -1867,9 +2271,10 @@ function scrapApp() {
     },
     get expensesTotal() { return this.expenseByCategory.reduce((s, r) => s + r.total, 0); },
     matchText(q, ...vals) { return !q || vals.some(v => String(v || '').toLowerCase().includes(q)); },
-    get filteredTx() {
+    get filteredInvoices() {
       const q = this.txSearch.trim().toLowerCase();
-      return this.transactions.filter(t => (this.txFilter === 'all' || t.Type === this.txFilter) && this.inRange(t.Date) && this.inWh(this.txWh(t)) && this.matchText(q, t.Party, t.Material_Name, t.Notes)).sort(this.byDateDesc);
+      return this.invoices.filter(i => (this.txFilter === 'all' || i.Type === this.txFilter) && this.inRange(i.Date) && this.inWh(this.txWh(i)) &&
+        this.matchText(q, i.Party, i.Notes, i.Truck_No, i.Driver, ...i.lines.map(l => l.Material_Name))).sort(this.byDateDesc);
     },
     get filteredMoves() {
       const q = this.txSearch.trim().toLowerCase();
@@ -1885,7 +2290,7 @@ function scrapApp() {
     },
 
     /* ---------- العملاء والموردين ---------- */
-    partyBalance(name) { const rows = this.partyRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
+    partyBalance(name) { name = String(name || '').trim(); const b = this.balances.party; if (name in b) return b[name]; const rows = this.partyRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
     balanceText(b) { if (Math.abs(b) < 0.01) return 'خالص'; return this.fmt(Math.abs(b)) + (b > 0 ? ' عليه' : ' له'); },
     get allParties() {
       const map = {};
@@ -1921,11 +2326,10 @@ function scrapApp() {
       name = String(name || '').trim(); if (!name) return [];
       const p = (this.data.Parties || []).find(x => String(x.Name).trim() === name);
       const rows = this.openingRow(p && p.Opening_Balance, 'رصيد مُرحّل من فترة سابقة');
-      this.transactions.filter(t => String(t.Party).trim() === name).forEach(t => {
-        const due = this.num(t.Total) - this.num(t.Paid);
+      this.invoices.filter(i => String(i.Party).trim() === name).forEach(i => {
+        const due = i.Total - i.Paid;
         if (Math.abs(due) < 0.001) return;
-        const desc = t.Type + ' ' + t.Material_Name + ' ' + this.txQtyText(t) + ' × ' + this.fmt(t.Unit_Price) + ' = ' + this.fmt(t.Total) + ' (مدفوع ' + this.fmt(t.Paid) + ')';
-        rows.push({ date: t.Date, desc, a: t.Type === 'بيع' ? due : 0, b: t.Type === 'شراء' ? due : 0, ref: { type: 'tx', rec: t } });
+        rows.push({ date: i.Date, desc: 'فاتورة ' + i.Type + ': ' + this.invSummary(i) + ' = ' + this.fmt(i.Total) + ' (مدفوع ' + this.fmt(i.Paid) + ')', a: i.Type === 'بيع' ? due : 0, b: i.Type === 'شراء' ? due : 0, ref: { type: 'inv', rec: i } });
       });
       (this.data.Payments || []).filter(p => String(p.Party).trim() === name).forEach(p => {
         rows.push({ date: p.Date, desc: 'سند ' + p.Type + (p.Notes ? ' - ' + p.Notes : ''), a: p.Type === 'صرف' ? this.num(p.Amount) : 0, b: p.Type === 'قبض' ? this.num(p.Amount) : 0, ref: { type: 'pay', rec: p } });
@@ -1937,8 +2341,8 @@ function scrapApp() {
       const cb = (this.data.Cashboxes || []).find(c => String(c.ID) === String(id));
       if (!cb) return [];
       const rows = this.openingRow(cb.Opening_Balance, 'رصيد افتتاحي');
-      this.transactions.filter(t => this.moneyCb(t) === id && this.num(t.Paid)).forEach(t => {
-        rows.push({ date: t.Date, desc: t.Type + ' ' + t.Material_Name + ' - ' + t.Party, a: t.Type === 'بيع' ? this.num(t.Paid) : 0, b: t.Type === 'شراء' ? this.num(t.Paid) : 0, ref: { type: 'tx', rec: t } });
+      this.invoices.filter(i => this.moneyCb(i) === id && i.Paid).forEach(i => {
+        rows.push({ date: i.Date, desc: 'فاتورة ' + i.Type + ' - ' + i.Party + ' (' + this.invSummary(i) + ')', a: i.Type === 'بيع' ? i.Paid : 0, b: i.Type === 'شراء' ? i.Paid : 0, ref: { type: 'inv', rec: i } });
       });
       (this.data.Payments || []).filter(p => this.moneyCb(p) === id).forEach(p => rows.push({ date: p.Date, desc: 'سند ' + p.Type + ' - ' + p.Party, a: p.Type === 'قبض' ? this.num(p.Amount) : 0, b: p.Type === 'صرف' ? this.num(p.Amount) : 0, ref: { type: 'pay', rec: p } }));
       (this.data.Expenses || []).filter(e => this.moneyCb(e) === id).forEach(e => rows.push({ date: e.Date, desc: 'مصروف: ' + (e.Category || e.Description), a: 0, b: this.num(e.Amount), ref: { type: 'exp', rec: e } }));
@@ -1960,7 +2364,7 @@ function scrapApp() {
         rows.push({ date: a.Date, desc: a.Type === 'صرف' ? 'استلام سلفة من ' + this.cbName(a.Cashbox_ID) : 'رد إلى ' + this.cbName(a.Cashbox_ID), a: a.Type === 'صرف' ? this.num(a.Amount) : 0, b: a.Type === 'رد' ? this.num(a.Amount) : 0, ref: { type: 'adv', rec: a } });
       });
       (this.data.Expenses || []).filter(mine).forEach(e => rows.push({ date: e.Date, desc: 'مصروف: ' + (e.Category || e.Description), a: 0, b: this.num(e.Amount), ref: { type: 'exp', rec: e } }));
-      this.transactions.filter(t => mine(t) && this.num(t.Paid)).forEach(t => rows.push({ date: t.Date, desc: 'شراء ' + t.Material_Name + ' - ' + t.Party, a: 0, b: this.num(t.Paid), ref: { type: 'tx', rec: t } }));
+      this.invoices.filter(i => mine(i) && i.Paid).forEach(i => rows.push({ date: i.Date, desc: 'فاتورة شراء - ' + i.Party + ' (' + this.invSummary(i) + ')', a: 0, b: i.Paid, ref: { type: 'inv', rec: i } }));
       (this.data.Payments || []).filter(mine).forEach(p => rows.push({ date: p.Date, desc: 'دفع لـ ' + p.Party, a: 0, b: this.num(p.Amount), ref: { type: 'pay', rec: p } }));
       (this.data.WorkerTx || []).filter(t => mine(t) && this.num(t.Amount)).forEach(t => rows.push({ date: t.Date, desc: (t.Type === 'راتب' ? 'راتب ' : 'سلفة ') + this.workerName(t.Worker_ID), a: 0, b: this.num(t.Amount), ref: { type: 'wtx', rec: t } }));
       return this.finishRows(rows);
@@ -1996,11 +2400,11 @@ function scrapApp() {
     },
 
     /* ---------- تعديل أي سجل (للمدير) ---------- */
-    deleteActionOf(type) { return { tx: 'deleteTransaction', move: 'deleteStockMove', pay: 'deletePayment', exp: 'deleteExpense', adv: 'deleteAdvance', ct: 'deleteCashTransfer', wtx: 'deleteWorkerTx' }[type]; },
+    deleteActionOf(type) { return { inv: 'deleteInvoice', tx: 'deleteTransaction', move: 'deleteStockMove', pay: 'deletePayment', exp: 'deleteExpense', adv: 'deleteAdvance', ct: 'deleteCashTransfer', wtx: 'deleteWorkerTx' }[type]; },
     openEdit(ref) {
       const r = ref.rec;
       this.ledger.show = false;
-      if (ref.type === 'tx') this.openTxModal(r.Type, null, r);
+      if (ref.type === 'inv') this.openInvoice(r.Type, null, r);
       else if (ref.type === 'move') this.openMoveModal(r.Type, null, r);
       else if (ref.type === 'pay') this.openPaymentModal(r.Type, '', '', r);
       else if (ref.type === 'exp') this.openExpenseModal('', r);
@@ -2009,69 +2413,144 @@ function scrapApp() {
       else if (ref.type === 'wtx') { const w = this.workerById(r.Worker_ID); if (r.Type === 'راتب') this.openSalaryModal(w, r); else this.openWtxModal(w, r.Type, r); }
     },
 
-    /* ---------- شراء / بيع ---------- */
-    openTxModal(type, mat, rec) {
-      if (rec) {
-        this.txForm = {
-          ID: rec.ID, orig: rec.Date, Type: rec.Type, Warehouse_ID: this.txWh(rec), Party: rec.Party === 'مورد نقدي' || rec.Party === 'عميل نقدي' ? '' : rec.Party,
-          Material_ID: rec.Material_ID, Pack_Name: rec.Pack_Name || '', useScale: !!rec.Gross, Gross: rec.Gross, Tare: rec.Tare,
-          Qty: rec.Pack_Name ? rec.Pack_Qty : rec.Qty, Unit_Price: rec.Unit_Price, Paid: Math.abs(this.num(rec.Paid) - this.num(rec.Total)) < 0.01 ? '' : rec.Paid, Source: this.srcOf(rec), Date: this.dateKey(rec.Date), Notes: rec.Notes
+    /* ---------- فواتير الشراء / البيع (متعددة الأصناف) ---------- */
+    openTxModal(type, mat, rec) { this.openInvoice(type, mat, rec); },
+    invSummary(i) { return i.lines.map(l => l.Material_Name + ' ' + this.txQtyText(l)).join('، '); },
+    newLine(mat) {
+      const l = { key: ++this.lineKey, Material_ID: mat ? mat.ID : '', Pack_Name: '', useScale: false, Gross: '', Tare: '', Qty: '', Unit_Price: '' };
+      if (mat) this.onLineMaterial(l);
+      return l;
+    },
+    openInvoice(type, mat, inv) {
+      if (inv) {
+        const cash = inv.Party === 'مورد نقدي' || inv.Party === 'عميل نقدي';
+        this.invForm = {
+          ID: inv.ID, orig: inv.Date, Type: inv.Type, Warehouse_ID: this.txWh(inv), Party: cash ? '' : inv.Party,
+          Paid: Math.abs(inv.Paid - inv.Total) < 0.01 ? '' : inv.Paid, Source: this.srcOf(inv), Date: this.dateKey(inv.Date), Notes: inv.Notes || '',
+          Truck_No: inv.Truck_No || '', Driver: inv.Driver || '', Photos: this.photoIds(inv.Photos), newPhotos: [],
+          lines: inv.lines.map(t => ({ key: ++this.lineKey, Material_ID: t.Material_ID, Pack_Name: t.Pack_Name || '', useScale: !!t.Gross, Gross: t.Gross, Tare: t.Tare, Qty: t.Pack_Name ? t.Pack_Qty : t.Qty, Unit_Price: t.Unit_Price }))
         };
       } else {
-        const wh = this.workWh;
-        this.txForm = { ID: '', Type: type, Warehouse_ID: wh, Party: '', Material_ID: mat ? mat.ID : '', Pack_Name: '', useScale: false, Gross: '', Tare: '', Qty: '', Unit_Price: '', Paid: '', Source: 'CB:' + this.whCashbox(wh), Date: this.today(), Notes: '' };
-        this.onMaterialChange();
+        const wh = this.myWarehouses.some(w => w.ID === this.workWh) ? this.workWh : (this.myWarehouses[0] || {}).ID;
+        this.invForm = { ID: '', Type: type, Warehouse_ID: wh, Party: '', Paid: '', Source: 'CB:' + this.whCashbox(wh), Date: this.today(), Notes: '', Truck_No: '', Driver: '', Photos: [], newPhotos: [], lines: [] };
+        this.invForm.lines.push(this.newLine(mat));
       }
-      this.txModal.show = true;
+      this.invModal.show = true;
     },
-    setTxType(type) {
-      this.txForm.Type = type;
-      if (type === 'بيع' && this.txForm.Source.startsWith('ADV:')) this.txForm.Source = 'CB:' + this.whCashbox(this.txForm.Warehouse_ID);
-      this.onMaterialChange();
+    setInvType(type) {
+      this.invForm.Type = type;
+      if (type === 'بيع' && this.invForm.Source.startsWith('ADV:')) this.invForm.Source = 'CB:' + this.whCashbox(this.invForm.Warehouse_ID);
+      this.invForm.lines.forEach(l => this.onLineMaterial(l));
     },
-    onTxWarehouseChange() { if (!this.txForm.Source.startsWith('ADV:')) this.txForm.Source = 'CB:' + this.whCashbox(this.txForm.Warehouse_ID); },
-    onMaterialChange() {
-      const m = this.selectedMaterial;
+    onInvWarehouseChange() { if (!this.invForm.Source.startsWith('ADV:')) this.invForm.Source = 'CB:' + this.whCashbox(this.invForm.Warehouse_ID); },
+    lineMat(l) { return this.materialById(l.Material_ID); },
+    lineFactor(l) { const p = this.packOf(this.lineMat(l), l.Pack_Name); return p ? this.num(p.Factor) : 1; },
+    lineUnitName(l) { return l.Pack_Name || (this.lineMat(l) ? this.lineMat(l).Unit : 'وحدة'); },
+    lineUnits(l) { return l.useScale && !l.Pack_Name ? Math.round((this.num(l.Gross) - this.num(l.Tare)) * 1000) / 1000 : this.num(l.Qty); },
+    lineBase(l) { return Math.round(this.lineUnits(l) * this.lineFactor(l) * 1000) / 1000; },
+    lineTotal(l) { return this.round(this.lineUnits(l) * this.num(l.Unit_Price)); },
+    onLineMaterial(l) {
+      const m = this.lineMat(l);
       if (!m) return;
-      const p = this.packOf(m, this.txForm.Pack_Name);
-      if (p) {
-        this.txForm.useScale = false;
-        const price = this.txForm.Type === 'شراء' ? (this.num(p.Buy_Price) || this.num(m.Buy_Price) * this.num(p.Factor)) : p.Sell_Price;
-        this.txForm.Unit_Price = this.round(price);
-      } else {
-        this.txForm.Pack_Name = '';
-        this.txForm.Unit_Price = this.txForm.Type === 'شراء' ? m.Buy_Price : m.Sell_Price;
+      const p = this.packOf(m, l.Pack_Name);
+      if (p) { l.useScale = false; l.Unit_Price = this.round(this.invForm.Type === 'شراء' ? (this.num(p.Buy_Price) || this.num(m.Buy_Price) * this.num(p.Factor)) : p.Sell_Price); }
+      else { l.Pack_Name = ''; l.Unit_Price = this.invForm.Type === 'شراء' ? m.Buy_Price : m.Sell_Price; }
+    },
+    get invTotal() { return this.round(this.invForm.lines.reduce((s, l) => s + this.lineTotal(l), 0)); },
+    /* تحذير لو الكمية المطلوبة أكبر من المتاح (مع احتساب الفاتورة القديمة عند التعديل) */
+    get invShortages() {
+      const f = this.invForm;
+      if (f.Type !== 'بيع') return [];
+      const need = {};
+      f.lines.forEach(l => { if (l.Material_ID) need[l.Material_ID] = (need[l.Material_ID] || 0) + this.lineBase(l); });
+      const old = f.ID ? this.invoices.find(i => i.ID === f.ID) : null;
+      return Object.keys(need).map(id => {
+        let avail = this.stockIn(id, f.Warehouse_ID);
+        if (old && old.Type === 'بيع' && this.txWh(old) === f.Warehouse_ID) old.lines.filter(l => l.Material_ID === id).forEach(l => { avail += this.num(l.Qty); });
+        const m = this.materialById(id);
+        return need[id] > avail + 0.0001 ? 'الكمية المطلوبة من ' + m.Name + ' (' + this.fmt(need[id]) + ') أكبر من المتاح (' + this.fmt(avail) + ' ' + m.Unit + ')' : '';
+      }).filter(Boolean);
+    },
+    async saveInvoice() {
+      const f = this.invForm;
+      for (const [i, l] of f.lines.entries()) {
+        if (!l.Material_ID) return this.notify('اختر الصنف في السطر ' + (i + 1), 'error');
+        if (this.lineUnits(l) <= 0) return this.notify('الكمية في السطر ' + (i + 1) + ' يجب أن تكون أكبر من صفر', 'error');
+        if (l.Unit_Price === '' || this.num(l.Unit_Price) < 0) return this.notify('أدخل السعر في السطر ' + (i + 1), 'error');
       }
-    },
-    get txFactor() { const p = this.packOf(this.selectedMaterial, this.txForm.Pack_Name); return p ? this.num(p.Factor) : 1; },
-    get txUnitName() { return this.txForm.Pack_Name || (this.selectedMaterial ? this.selectedMaterial.Unit : 'وحدة'); },
-    get txUnits() {
-      if (this.txForm.useScale && !this.txForm.Pack_Name) return Math.round((this.num(this.txForm.Gross) - this.num(this.txForm.Tare)) * 1000) / 1000;
-      return this.num(this.txForm.Qty);
-    },
-    get txBaseQty() { return Math.round(this.txUnits * this.txFactor * 1000) / 1000; },
-    get txTotal() { return this.round(this.txUnits * this.num(this.txForm.Unit_Price)); },
-    /* المتاح للبيع: عند التعديل نضيف كمية الحركة القديمة لأنها سترجع للمخزن */
-    get txAvailable() {
-      let a = this.stockIn(this.txForm.Material_ID, this.txForm.Warehouse_ID);
-      const old = this.txForm.ID && this.transactions.find(t => t.ID === this.txForm.ID);
-      if (old && old.Type === 'بيع' && old.Material_ID === this.txForm.Material_ID && this.txWh(old) === this.txForm.Warehouse_ID) a += this.num(old.Qty);
-      return a;
-    },
-    async saveTx() {
-      const f = this.txForm;
-      if (!f.Material_ID) return this.notify('اختر الصنف', 'error');
-      if (this.txUnits <= 0) return this.notify('الكمية يجب أن تكون أكبر من صفر', 'error');
-      if (f.Unit_Price === '' || this.num(f.Unit_Price) < 0) return this.notify('أدخل السعر', 'error');
-      const scale = f.useScale && !f.Pack_Name;
+      if (this.invShortages.length) return this.notify(this.invShortages[0], 'error');
+      if (f.Paid !== '' && this.num(f.Paid) > this.invTotal + 0.001) return this.notify('المدفوع أكبر من إجمالي الفاتورة', 'error');
+      const photos = f.Photos.slice();
+      if (f.newPhotos.length) {
+        this.loading = true; this.loadingText = 'جاري رفع الصور...';
+        for (const data of f.newPhotos) {
+          const r = await this.callApi('uploadPhoto', { data, name: 'فاتورة ' + f.Type + (f.Party ? ' - ' + f.Party : '') });
+          if (!r || !r.success) { this.loading = false; this.loadingText = ''; return this.notify(r && r.offline ? 'رفع الصور يحتاج إنترنت. احذف الصور الجديدة لحفظ الفاتورة بدونها، أو انتظر الاتصال.' : (r && r.error) || 'فشل رفع الصورة', 'error'); }
+          photos.push(r.id);
+        }
+        this.loading = false; this.loadingText = '';
+        f.Photos = photos; f.newPhotos = [];
+      }
       const payload = {
-        ID: f.ID || '', Type: f.Type, Warehouse_ID: f.Warehouse_ID, Party: f.Party, Material_ID: f.Material_ID,
-        Gross: scale ? f.Gross : '', Tare: scale ? f.Tare : '',
-        Qty: f.Pack_Name ? '' : this.txUnits, Pack_Name: f.Pack_Name, Pack_Factor: f.Pack_Name ? this.txFactor : '', Pack_Qty: f.Pack_Name ? this.txUnits : '',
-        Unit_Price: f.Unit_Price, Paid: f.Paid, Notes: f.Notes,
-        Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), ...this.parseSource(f.Source)
+        ID: f.ID || '', Type: f.Type, Warehouse_ID: f.Warehouse_ID, Party: f.Party, Paid: f.Paid, Notes: f.Notes, Truck_No: f.Truck_No, Driver: f.Driver, Photos: photos.join(','),
+        Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), ...this.parseSource(f.Source),
+        lines: f.lines.map(l => {
+          const scale = l.useScale && !l.Pack_Name;
+          return { Material_ID: l.Material_ID, Gross: scale ? l.Gross : '', Tare: scale ? l.Tare : '', Qty: l.Pack_Name ? '' : this.lineUnits(l),
+            Pack_Name: l.Pack_Name, Pack_Factor: l.Pack_Name ? this.lineFactor(l) : '', Pack_Qty: l.Pack_Name ? this.lineUnits(l) : '', Unit_Price: l.Unit_Price };
+        })
       };
-      if (await this.run('saveTransaction', payload, f.ID ? 'تم حفظ التعديل' : 'تم حفظ الحركة')) this.txModal.show = false;
+      if (await this.run('saveInvoice', payload, f.ID ? 'تم حفظ التعديل' : 'تم حفظ الفاتورة', { queue: true, label: 'فاتورة ' + f.Type + (f.Party ? ' - ' + f.Party : '') + ' (' + this.fmt(this.invTotal) + ' ج)' })) this.invModal.show = false;
+    },
+
+    /* ---------- الصور ---------- */
+    photoIds(s) { return String(s || '').split(',').map(x => x.trim()).filter(Boolean); },
+    photoThumb(id) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w200'; },
+    photoUrl(id) { return 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'; },
+    resizeImage(file, max = 1280, q = 0.7) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(img.src);
+          resolve(c.toDataURL('image/jpeg', q));
+        };
+        img.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+        img.src = URL.createObjectURL(file);
+      });
+    },
+    async addPhotos(ev) {
+      for (const file of [...ev.target.files]) {
+        try { this.invForm.newPhotos.push(await this.resizeImage(file)); } catch (e) { this.notify(e.message, 'error'); }
+      }
+      ev.target.value = '';
+    },
+
+    /* ---------- واتساب ---------- */
+    waNumber(phone) {
+      let d = String(phone || '').replace(/\D/g, '');
+      if (d.startsWith('00')) d = d.slice(2);
+      if (d.startsWith('0') && d.length === 11) d = '20' + d.slice(1);
+      else if (d.length === 10 && d.startsWith('1')) d = '20' + d;
+      return d;
+    },
+    partyPhone(name) { const p = (this.data.Parties || []).find(x => String(x.Name).trim() === String(name).trim()); return p ? p.Phone : ''; },
+    waOpen(phone, text) { window.open('https://wa.me/' + this.waNumber(phone) + '?text=' + encodeURIComponent(text), '_blank'); },
+    waInvoice(inv) {
+      const lines = inv.lines.map(l => '• ' + l.Material_Name + ': ' + this.txQtyText(l) + ' × ' + this.fmt(l.Unit_Price) + ' = ' + this.fmt(l.Total));
+      const rest = inv.Total - inv.Paid;
+      const parts = [this.shopName, 'فاتورة ' + inv.Type + ' رقم ' + inv.ID, 'التاريخ: ' + this.fmtDate(inv.Date, true), inv.Truck_No ? 'رقم العربية: ' + inv.Truck_No : '', '', ...lines, '',
+        'الإجمالي: ' + this.fmt(inv.Total) + ' ج', 'المدفوع: ' + this.fmt(inv.Paid) + ' ج', rest > 0.001 ? 'المتبقي: ' + this.fmt(rest) + ' ج' : ''];
+      if (!this.limited && inv.Party !== 'عميل نقدي' && inv.Party !== 'مورد نقدي') parts.push('رصيد الحساب الحالي: ' + this.balanceText(this.partyBalance(inv.Party)));
+      this.waOpen(this.partyPhone(inv.Party), parts.filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n'));
+    },
+    waStatement(name) {
+      const rows = this.partyRows(name).slice(-10);
+      const text = [this.shopName, 'كشف حساب: ' + name, 'حتى ' + this.today(), '', ...rows.map(r => (r.opening ? 'رصيد سابق' : this.fmtDate(r.date)) + ' — ' + r.desc + ' — الرصيد: ' + this.balanceText(r.balance)), '', 'الرصيد النهائي: ' + this.balanceText(this.partyBalance(name))].join('\n');
+      this.waOpen(this.partyPhone(name), text);
     },
     confirmDelete(action, id, message, key = 'id') {
       this.confirmAction(message, () => this.run(action, { [key]: id }, 'تم الحذف'));
@@ -2089,7 +2568,7 @@ function scrapApp() {
           Date: this.dateKey(rec.Date), Notes: rec.Notes
         };
       } else {
-        const from = this.stockWh || this.workWh;
+        const from = this.myWarehouses.some(w => w.ID === (this.stockWh || this.workWh)) ? (this.stockWh || this.workWh) : (this.myWarehouses[0] || {}).ID;
         this.moveForm = { ID: '', Type: type, Material_ID: mat ? mat.ID : '', From_Warehouse: from, To_Warehouse: '', Pack_Name: '', Qty_Sent: '', Qty_Received: '', Waste_Qty: '', Actual_Qty: '', Date: this.today(), Notes: '' };
       }
       this.moveModal.show = true;
@@ -2111,7 +2590,7 @@ function scrapApp() {
       if (f.Type === 'جرد' && f.Actual_Qty === '') return this.notify('أدخل الرصيد الفعلي', 'error');
       const payload = { ...f, Pack_Factor: f.Pack_Name ? this.moveFactor : '', Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date) };
       delete payload.orig;
-      if (await this.run('saveStockMove', payload, f.ID ? 'تم حفظ التعديل' : 'تم الحفظ')) this.moveModal.show = false;
+      if (await this.run('saveStockMove', payload, f.ID ? 'تم حفظ التعديل' : 'تم الحفظ', { queue: true, label: f.Type + ' ' + this.unitOf(f.Material_ID) + ' ' + ((this.materialById(f.Material_ID) || {}).Name || '') })) this.moveModal.show = false;
     },
 
     /* ---------- الأصناف والمخازن والخزائن ---------- */
@@ -2155,7 +2634,7 @@ function scrapApp() {
       const f = this.ctForm;
       if (!f.To_Cashbox || f.To_Cashbox === f.From_Cashbox) return this.notify('اختر خزنتين مختلفتين', 'error');
       if (this.num(f.Amount) <= 0) return this.notify('أدخل المبلغ', 'error');
-      if (await this.run('saveCashTransfer', { ID: f.ID, From_Cashbox: f.From_Cashbox, To_Cashbox: f.To_Cashbox, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date) }, f.ID ? 'تم حفظ التعديل' : 'تم التحويل')) this.ctModal.show = false;
+      if (await this.run('saveCashTransfer', { ID: f.ID, From_Cashbox: f.From_Cashbox, To_Cashbox: f.To_Cashbox, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date) }, f.ID ? 'تم حفظ التعديل' : 'تم التحويل', { queue: true, label: 'تحويل ' + this.fmt(f.Amount) + ' ج' })) this.ctModal.show = false;
     },
     openAdvanceModal(type, holder = '', amount = '', rec) {
       if (rec) this.advForm = { ID: rec.ID, orig: rec.Date, Type: rec.Type, Holder: rec.Holder, Cashbox_ID: rec.Cashbox_ID || this.generalCb, Amount: rec.Amount, Date: this.dateKey(rec.Date), Notes: rec.Notes };
@@ -2166,7 +2645,7 @@ function scrapApp() {
       const f = this.advForm;
       if (!f.Holder) return this.notify('أدخل اسم المحاسب', 'error');
       if (this.num(f.Amount) <= 0) return this.notify('أدخل المبلغ', 'error');
-      if (await this.run('saveAdvance', { ID: f.ID, Type: f.Type, Holder: f.Holder, Cashbox_ID: f.Cashbox_ID, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date) }, 'تم الحفظ')) this.advModal.show = false;
+      if (await this.run('saveAdvance', { ID: f.ID, Type: f.Type, Holder: f.Holder, Cashbox_ID: f.Cashbox_ID, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date) }, 'تم الحفظ', { queue: true, label: (f.Type === 'صرف' ? 'صرف سلفة لـ ' : 'رد سلفة من ') + f.Holder })) this.advModal.show = false;
     },
 
     /* ---------- السندات والمصروفات ---------- */
@@ -2183,7 +2662,7 @@ function scrapApp() {
       const f = this.payForm;
       if (!f.Party || this.num(f.Amount) <= 0) return this.notify('أدخل الاسم والمبلغ', 'error');
       const p = { ID: f.ID, Type: f.Type, Party: f.Party, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), ...this.parseSource(f.Source) };
-      if (await this.run('savePayment', p, f.ID ? 'تم حفظ التعديل' : 'تم حفظ السند')) this.payModal.show = false;
+      if (await this.run('savePayment', p, f.ID ? 'تم حفظ التعديل' : 'تم حفظ السند', { queue: true, label: 'سند ' + f.Type + ' - ' + f.Party + ' (' + this.fmt(f.Amount) + ' ج)' })) this.payModal.show = false;
     },
     openExpenseModal(source, rec) {
       if (rec) this.expForm = { ID: rec.ID, orig: rec.Date, Category: rec.Category || '', Description: rec.Description === rec.Category ? '' : rec.Description, Amount: rec.Amount, Source: this.srcOf(rec), Warehouse_ID: rec.Warehouse_ID || '', Date: this.dateKey(rec.Date), Notes: rec.Notes };
@@ -2195,7 +2674,7 @@ function scrapApp() {
       if ((!f.Category && !f.Description) || this.num(f.Amount) <= 0) return this.notify('أدخل التصنيف أو البيان والمبلغ', 'error');
       const src = this.parseSource(f.Source);
       const p = { ID: f.ID, Category: f.Category, Description: f.Description, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), Warehouse_ID: src.Advance_Holder ? f.Warehouse_ID : '', ...src };
-      if (await this.run('saveExpense', p, f.ID ? 'تم حفظ التعديل' : 'تم تسجيل المصروف')) this.expModal.show = false;
+      if (await this.run('saveExpense', p, f.ID ? 'تم حفظ التعديل' : 'تم تسجيل المصروف', { queue: true, label: 'مصروف ' + (f.Category || f.Description) + ' (' + this.fmt(f.Amount) + ' ج)' })) this.expModal.show = false;
     },
 
     /* ---------- العمال والرواتب ---------- */
@@ -2217,7 +2696,7 @@ function scrapApp() {
       const f = this.wtxForm;
       if (this.num(f.Amount) <= 0) return this.notify('أدخل المبلغ', 'error');
       const p = { ID: f.ID, Worker_ID: f.Worker_ID, Type: f.Type, Amount: f.Amount, Notes: f.Notes, Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), ...(f.Type === 'سلفة' ? this.parseSource(f.Source) : {}) };
-      if (await this.run('saveWorkerTx', p, 'تم الحفظ')) this.wtxModal.show = false;
+      if (await this.run('saveWorkerTx', p, 'تم الحفظ', { queue: true, label: f.Type + ' للعامل ' + this.workerName(f.Worker_ID) + ' (' + this.fmt(f.Amount) + ' ج)' })) this.wtxModal.show = false;
     },
     get salWorker() { return this.workerById(this.salForm.Worker_ID); },
     /* الرصيد السابق بدون حركة الراتب نفسها (عند التعديل) */
@@ -2235,9 +2714,14 @@ function scrapApp() {
       if (rec) this.salForm = { ID: rec.ID, orig: rec.Date, Worker_ID: rec.Worker_ID, Period: rec.Period, Days: rec.Days, Gross: rec.Gross, Amount: rec.Amount, Source: this.srcOf(rec), Date: this.dateKey(rec.Date), Notes: rec.Notes };
       else {
         this.salForm = { ID: '', Worker_ID: w.ID, Period: this.thisMonth(), Days: '', Gross: w.Pay_Type === 'يومي' ? 0 : this.num(w.Rate), Amount: 0, Source: 'CB:' + this.whCashbox(w.Warehouse_ID || this.workWh), Date: this.today(), Notes: '' };
-        this.salSuggest();
+        this.salFromAttendance();
       }
       this.salModal.show = true;
+    },
+    salFromAttendance() {
+      const w = this.salWorker;
+      if (w && w.Pay_Type === 'يومي') { this.salForm.Days = this.attendanceDays(w.ID, this.salForm.Period); this.salForm.Gross = this.round(this.num(this.salForm.Days) * this.num(w.Rate)); }
+      this.salSuggest();
     },
     async saveSalary() {
       const f = this.salForm;
@@ -2253,9 +2737,10 @@ function scrapApp() {
       this.payroll.rows = this.activeWorkers.map(w => {
         const daily = w.Pay_Type === 'يومي';
         const balance = this.workerBalance(w.ID);
-        const gross = daily ? 0 : this.num(w.Rate);
+        const days = daily ? this.attendanceDays(w.ID, this.payroll.Period) : '';
+        const gross = daily ? this.round(days * this.num(w.Rate)) : this.num(w.Rate);
         const paid = this.workerTxs(w.ID).some(t => t.Type === 'راتب' && t.Period === this.payroll.Period);
-        return { id: w.ID, name: w.Name, daily, rate: this.num(w.Rate), days: '', gross, balance, amount: Math.max(this.round(gross + balance), 0), on: !paid, paid };
+        return { id: w.ID, name: w.Name, daily, rate: this.num(w.Rate), days, gross, balance, amount: Math.max(this.round(gross + balance), 0), on: !paid, paid };
       });
     },
     get payrollTotal() { return this.payroll.rows.filter(r => r.on).reduce((s, r) => s + this.num(r.amount), 0); },
@@ -2287,9 +2772,208 @@ function scrapApp() {
       this.notify('تم حفظ الإعدادات');
       this.fetchData();
     },
-    async addUser() {
-      if (!this.userForm.username || !this.userForm.password) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
-      if (await this.run('addUser', this.userForm, 'تمت إضافة المستخدم')) this.userForm = { username: '', password: '', role: 'worker' };
+    openUserModal(u) {
+      this.userForm = u ? { edit: true, username: u.Username, role: u.Role || 'worker', warehouse: u.Warehouse_ID || '', password: '' } : { edit: false, username: '', role: 'worker', warehouse: '', password: '' };
+      this.userModal.show = true;
+    },
+    async saveUser() {
+      const f = this.userForm;
+      if (!f.username || (!f.edit && !f.password)) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
+      if (await this.run(f.edit ? 'updateUser' : 'addUser', { username: f.username, password: f.password, role: f.role, warehouse: f.warehouse }, f.edit ? 'تم تعديل المستخدم' : 'تمت إضافة المستخدم')) this.userModal.show = false;
+    },
+
+    /* ---------- الحضور ---------- */
+    attendanceDays(workerId, period) {
+      return (this.data.Attendance || []).filter(a => String(a.Worker_ID) === String(workerId) && this.dateKey(a.Date).startsWith(period)).reduce((s, a) => s + (STATUS_DAYS[a.Status] || 0), 0);
+    },
+    openAttendance() { this.attW = { show: true, day: this.today(), rows: [] }; this.loadAttDay(); },
+    loadAttDay() {
+      const day = this.attW.day;
+      this.attW.rows = this.activeWorkers.map(w => {
+        const a = (this.data.Attendance || []).find(x => String(x.Worker_ID) === String(w.ID) && this.dateKey(x.Date) === day);
+        return { id: w.ID, name: w.Name, payType: w.Pay_Type, status: a ? a.Status : '', orig: a ? a.Status : '' };
+      });
+    },
+    async saveAttendance() {
+      const items = this.attW.rows.filter(r => r.status !== r.orig).map(r => ({ Worker_ID: r.id, Status: r.status }));
+      if (!items.length) return this.notify('لا توجد تغييرات', 'error');
+      if (await this.run('saveAttendance', { Day: this.attW.day, items }, 'تم حفظ حضور ' + this.attW.day, { queue: true, label: 'حضور ' + this.attW.day })) this.attW.show = false;
+    },
+
+    /* ---------- لوحة الأسعار وسجلها ---------- */
+    lastPriceChange(id) {
+      const r = (this.data.Prices || []).filter(p => String(p.Material_ID) === String(id)).sort((a, b) => new Date(a.Date) - new Date(b.Date));
+      return r.length >= 2 ? this.round(this.num(r[r.length - 1].Sell_Price) - this.num(r[r.length - 2].Sell_Price)) : 0;
+    },
+    openPriceBoard() {
+      this.priceBoard = { show: true, scalePacks: true, rows: this.sortedMaterials.map(m => ({ id: m.ID, name: m.Name, unit: m.Unit, oldBuy: this.num(m.Buy_Price), oldSell: this.num(m.Sell_Price), buy: m.Buy_Price, sell: m.Sell_Price, change: this.lastPriceChange(m.ID) })) };
+    },
+    async savePriceBoard() {
+      const items = this.priceBoard.rows.filter(r => this.num(r.buy) !== r.oldBuy || this.num(r.sell) !== r.oldSell).map(r => ({ Material_ID: r.id, Buy_Price: r.buy, Sell_Price: r.sell, scalePacks: this.priceBoard.scalePacks }));
+      if (!items.length) return this.notify('لم تغيّر أي سعر', 'error');
+      if (await this.run('savePrices', { items }, 'تم تحديث أسعار ' + items.length + ' صنف')) this.priceBoard.show = false;
+    },
+    openPriceHistory(m) { this.hover.price = null; this.priceHist = { show: true, id: m.ID }; },
+    get priceRows() { return (this.data.Prices || []).filter(p => String(p.Material_ID) === String(this.priceHist.id)).sort((a, b) => new Date(a.Date) - new Date(b.Date)); },
+    get priceSeries() {
+      const r = this.priceRows;
+      return { labels: r.map(x => this.fmtDate(x.Date)), series: [{ name: 'سعر البيع', color: 'var(--s1)', values: r.map(x => this.num(x.Sell_Price)) }, { name: 'سعر الشراء', color: 'var(--s2)', values: r.map(x => this.num(x.Buy_Price)) }] };
+    },
+
+    /* ---------- الرسوم البيانية (SVG) ---------- */
+    chartBox: { W: 640, H: 240, L: 58, R: 86, T: 14, B: 30 },
+    lineChart(key, ds) {
+      const { W, H, L, R, T, B } = this.chartBox;
+      const n = ds.labels.length;
+      if (!n) return '<p class="text-center text-slate-400 text-xs font-bold py-10">لا توجد بيانات في هذه الفترة</p>';
+      const all = ds.series.flatMap(s => s.values);
+      let max = Math.max(0, ...all), min = Math.min(0, ...all);
+      if (max === min) max = min + 1;
+      const step = niceStep((max - min) / 4);
+      max = Math.ceil(max / step) * step; min = Math.floor(min / step) * step;
+      const x = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+      const y = v => T + (max - v) * (H - T - B) / (max - min);
+      const e = v => this.escape(v);
+      let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${e(ds.series.map(s => s.name).join(' و '))}" style="font-family:Cairo,sans-serif;display:block">`;
+      for (let v = min; v <= max + step / 2; v += step) {
+        svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/>`;
+        svg += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--axis)">${e(this.fmt(v))}</text>`;
+      }
+      [...new Set([0, Math.floor((n - 1) / 2), n - 1])].forEach(i => { svg += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--axis)">${e(ds.labels[i])}</text>`; });
+      const ends = [];
+      ds.series.forEach(s => {
+        const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+        svg += n > 1 ? `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : `<circle cx="${x(0)}" cy="${y(s.values[0])}" r="4" fill="${s.color}"/>`;
+        ends.push({ y: y(s.values[n - 1]), name: s.name, color: s.color });
+      });
+      ends.sort((a, b) => a.y - b.y);
+      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+      ends.forEach(d => { svg += `<circle cx="${x(n - 1) + 8}" cy="${d.y - 4}" r="3" fill="${d.color}"/><text x="${x(n - 1) + 14}" y="${d.y}" font-size="11" font-weight="700" fill="var(--ink)">${e(d.name)}</text>`; });
+      const h = this.hover[key];
+      if (h !== null && h !== undefined && h < n) {
+        svg += `<line x1="${x(h)}" x2="${x(h)}" y1="${T}" y2="${H - B}" stroke="var(--axis)" stroke-width="1" stroke-dasharray="3 3"/>`;
+        ds.series.forEach(s => { svg += `<circle cx="${x(h)}" cy="${y(s.values[h])}" r="5" fill="${s.color}" stroke="#fff" stroke-width="2"/>`; });
+      }
+      return svg + '</svg>';
+    },
+    chartMove(ev, key, n) {
+      if (!n) return;
+      const { W, L, R } = this.chartBox;
+      const rect = ev.currentTarget.getBoundingClientRect();
+      const fx = (ev.clientX - rect.left) / rect.width * W;
+      const i = n <= 1 ? 0 : Math.round((fx - L) / ((W - L - R) / (n - 1)));
+      this.hover[key] = Math.max(0, Math.min(n - 1, i));
+    },
+    tipStyle(key, n) {
+      const { W, L, R } = this.chartBox;
+      const i = this.hover[key] || 0;
+      const px = n <= 1 ? (L + (W - L - R) / 2) : L + i * (W - L - R) / (n - 1);
+      const pct = Math.min(80, Math.max(15, px / W * 100));
+      return `left:${pct}%;transform:translateX(-50%)`;
+    },
+
+    /* ---------- التقارير ---------- */
+    get dailySeries() {
+      const inv = this.invoices.filter(i => this.inRange(i.Date) && this.inWh(this.txWh(i)));
+      const keys = inv.map(i => this.dateKey(i.Date)).filter(Boolean).sort();
+      const from = this.filter.from || keys[0], to = this.filter.to || keys[keys.length - 1];
+      const empty = { labels: [], monthly: false, series: [{ name: 'المبيعات', color: 'var(--s1)', values: [] }, { name: 'المشتريات', color: 'var(--s2)', values: [] }] };
+      if (!from || !to || from > to) return empty;
+      const d0 = new Date(from + 'T12:00:00'), d1 = new Date(to + 'T12:00:00');
+      const monthly = (d1 - d0) / 864e5 > 62;
+      const labels = [], idx = {};
+      if (monthly) {
+        const c = new Date(d0.getFullYear(), d0.getMonth(), 1);
+        while (c <= d1) { const k = c.getFullYear() + '-' + this.pad(c.getMonth() + 1); idx[k] = labels.length; labels.push(k); c.setMonth(c.getMonth() + 1); }
+      } else {
+        const c = new Date(d0);
+        while (c <= d1) { const k = this.dateKey(c); idx[k] = labels.length; labels.push(k); c.setDate(c.getDate() + 1); }
+      }
+      const sales = labels.map(() => 0), buys = labels.map(() => 0);
+      inv.forEach(i => { const k = monthly ? this.dateKey(i.Date).slice(0, 7) : this.dateKey(i.Date); const j = idx[k]; if (j === undefined) return; if (i.Type === 'بيع') sales[j] += i.Total; else buys[j] += i.Total; });
+      return { labels, monthly, series: [{ name: 'المبيعات', color: 'var(--s1)', values: sales.map(v => this.round(v)) }, { name: 'المشتريات', color: 'var(--s2)', values: buys.map(v => this.round(v)) }] };
+    },
+    get profitByMaterial() {
+      const map = {};
+      this.transactions.filter(t => t.Type === 'بيع' && this.inRange(t.Date) && this.inWh(this.txWh(t))).forEach(t => {
+        const r = map[t.Material_Name] || (map[t.Material_Name] = { name: t.Material_Name, unit: this.unitOf(t.Material_ID), profit: 0, qty: 0 });
+        r.profit += this.num(t.Total) - this.num(t.Cost_Total); r.qty += this.num(t.Qty);
+      });
+      const list = Object.values(map).sort((a, b) => b.profit - a.profit);
+      const top = Math.max(1, ...list.map(r => Math.abs(r.profit)));
+      return list.map(r => ({ ...r, profit: this.round(r.profit), pct: Math.max(2, Math.abs(r.profit) / top * 100) }));
+    },
+    get whReport() {
+      const rows = {};
+      const row = id => rows[id] || (rows[id] = { name: id ? this.whName(id) : 'عام (غير مرتبط بمخزن)', sales: 0, gross: 0, expenses: 0, salaries: 0, waste: 0 });
+      this.warehouses.forEach(w => row(w.ID));
+      this.transactions.filter(t => t.Type === 'بيع' && this.inRange(t.Date)).forEach(t => { const r = row(this.txWh(t)); r.sales += this.num(t.Total); r.gross += this.num(t.Total) - this.num(t.Cost_Total); });
+      (this.data.Expenses || []).filter(e => this.inRange(e.Date)).forEach(e => { row(e.Warehouse_ID || '').expenses += this.num(e.Amount); });
+      (this.data.WorkerTx || []).filter(t => this.inRange(t.Date)).forEach(t => { row(t.Warehouse_ID || '').salaries += this.salaryCost(t); });
+      (this.data.StockMoves || []).filter(m => this.inRange(m.Date)).forEach(m => { row(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse).waste += this.num(m.Cost_Value); });
+      return Object.entries(rows).filter(([id, r]) => id || r.expenses || r.salaries).map(([, r]) => ({ ...r, net: this.round(r.gross - r.expenses - r.salaries - r.waste) }));
+    },
+    /* أعمار الديون: المدفوعات تُخصم من أقدم الفواتير أولاً */
+    get aging() {
+      const now = new Date();
+      return this.allParties.filter(p => p.balance > 0.001).map(p => {
+        const debits = [];
+        let credit = 0;
+        this.partyRows(p.Name).forEach(r => { if (r.a) debits.push({ date: r.opening ? '2000-01-01' : r.date, amt: r.a }); if (r.b) credit += r.b; });
+        debits.sort((a, b) => new Date(a.date) - new Date(b.date));
+        const b = [0, 0, 0, 0];
+        debits.forEach(d => {
+          const used = Math.min(credit, d.amt); credit -= used;
+          const left = d.amt - used;
+          if (left > 0.001) { const days = (now - new Date(d.date)) / 864e5; b[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3] += left; }
+        });
+        return { name: p.Name, b: b.map(v => this.round(v)), total: this.round(b.reduce((s, v) => s + v, 0)) };
+      }).filter(r => r.total > 0.001).sort((a, b) => b.b[3] - a.b[3] || b.total - a.total);
+    },
+    printAging() {
+      const e = s => this.escape(s);
+      const rows = this.aging.map(r => `<tr><td>${e(r.name)}</td>${r.b.map(v => `<td>${v ? this.fmt(v) : '—'}</td>`).join('')}<td><b>${this.fmt(r.total)}</b></td></tr>`).join('');
+      this.printHtml('أعمار الديون', `${this.printHeader()}<h3>أعمار الديون المستحقة لنا</h3><p class="muted">حتى ${this.today()}</p><table><tr><th>العميل</th><th>حتى 30 يوم</th><th>31-60</th><th>61-90</th><th>أكثر من 90</th><th>الإجمالي</th></tr>${rows}</table>`);
+    },
+
+    /* ---------- سجل التعديلات ---------- */
+    async openAudit() {
+      this.auditW = { show: true, rows: [], filter: '' };
+      this.loading = true;
+      const res = await this.callApi('getAudit', { limit: 500 });
+      this.loading = false;
+      if (res && res.success) this.auditW.rows = res.rows; else this.notify(res && res.error || 'تعذر تحميل السجل', 'error');
+    },
+    auditLines(r) {
+      const parse = v => { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+      const o = parse(r.Old), n = parse(r.New);
+      const desc = x => {
+        if (!x) return '';
+        if (Array.isArray(x)) { const f = x[0] || {}; return 'فاتورة ' + (f.Type || '') + ' - ' + (f.Party || '') + ': ' + x.map(l => l.Material_Name + ' ' + this.fmt(l.Qty)).join('، ') + ' = ' + this.fmt(x.reduce((s, l) => s + this.num(l.Total), 0)) + ' (مدفوع ' + this.fmt(x.reduce((s, l) => s + this.num(l.Paid), 0)) + ')'; }
+        return ['Type', 'Party', 'Holder', 'Material_Name', 'Category', 'Description', 'Name', 'Username', 'Amount', 'Total', 'Qty_Sent', 'Waste_Qty'].filter(k => x[k] !== undefined).map(k => x[k]).join(' - ');
+      };
+      if (r.Action === 'حذف') return ['المحذوف: ' + desc(o), 'رقم السجل: ' + r.Record_ID];
+      if (r.Action === 'تعديل') {
+        if (Array.isArray(o) || Array.isArray(n)) return ['قبل: ' + desc(o), 'بعد: ' + desc(n)];
+        const skip = ['Edited_By', 'Edited_At', 'User', 'ID'];
+        const keys = [...new Set([...Object.keys(o || {}), ...Object.keys(n || {})])].filter(k => !skip.includes(k) && String((o || {})[k] ?? '') !== String((n || {})[k] ?? ''));
+        const val = (k, v) => v === undefined || v === '' ? '—' : (k === 'Date' ? this.fmtDate(v, true) : k === 'Cashbox_ID' ? this.cbName(v) : String(v));
+        return keys.length ? keys.slice(0, 8).map(k => k + ': ' + val(k, (o || {})[k]) + ' ← ' + val(k, (n || {})[k])) : ['بدون تغيير في القيم'];
+      }
+      return [desc(n) || JSON.stringify(n || {})];
+    },
+
+    /* ---------- النسخ على Google Drive ---------- */
+    get driveLastText() { const [d, src] = String(this.setting('Last_Drive_Backup', '')).split(' | '); return this.fmtDate(d, true) + (src ? ' (' + src + ')' : ''); },
+    async saveAutoBackup() {
+      await this.run('setAutoBackup', { enabled: this.driveForm.enabled, hour: this.driveForm.hour, keep: this.driveForm.keep }, this.driveForm.enabled ? 'تم تفعيل النسخ اليومي على Drive' : 'تم إيقاف النسخ اليومي');
+    },
+    async backupToDrive() {
+      this.loading = true; this.loadingText = 'جاري الحفظ على Google Drive...';
+      const res = await this.callApi('backupToDrive', {}, null, { withData: true });
+      this.loading = false; this.loadingText = '';
+      if (res && res.success) { this.notify('تم حفظ النسخة على Drive: ' + res.name); if (res.data) this.applyData(res.data); }
+      else this.notify(res && res.error || 'فشل الحفظ على Drive', 'error');
     },
     async changePassword() {
       if (!this.pwForm.oldPassword || !this.pwForm.newPassword) return this.notify('أدخل كلمتي المرور', 'error');
@@ -2409,19 +3093,20 @@ function scrapApp() {
       const end = this.cutoffEnd;
       const old = r => { const d = new Date(r.Date); return isNaN(d) || d <= end; };
       const pick = k => (this.data[k] || []).filter(old);
-      const tx = pick('Transactions'), sales = tx.filter(t => t.Type === 'بيع'), buys = tx.filter(t => t.Type === 'شراء');
+      const inv = this.invoices.filter(old), sales = inv.filter(t => t.Type === 'بيع'), buys = inv.filter(t => t.Type === 'شراء');
       const sum = (l, f) => l.reduce((s, r) => s + this.num(r[f]), 0);
-      const counts = ['Transactions', 'StockMoves', 'Payments', 'Expenses', 'Advances', 'CashTransfers', 'WorkerTx'].map(k => pick(k).length);
+      const counts = ['Transactions', 'StockMoves', 'Payments', 'Expenses', 'Advances', 'CashTransfers', 'WorkerTx', 'Attendance'].map(k => pick(k).length);
       const count = counts.reduce((a, b) => a + b, 0);
       return {
         count,
         lines: [
-          ['عمليات البيع', sales.length + ' بإجمالي ' + this.fmt(sum(sales, 'Total'))],
-          ['عمليات الشراء', buys.length + ' بإجمالي ' + this.fmt(sum(buys, 'Total'))],
+          ['فواتير البيع', sales.length + ' بإجمالي ' + this.fmt(sum(sales, 'Total'))],
+          ['فواتير الشراء', buys.length + ' بإجمالي ' + this.fmt(sum(buys, 'Total'))],
           ['المصروفات', pick('Expenses').length + ' بإجمالي ' + this.fmt(sum(pick('Expenses'), 'Amount'))],
           ['حركات العمال والرواتب', pick('WorkerTx').length],
           ['سندات / سلف / تحويلات', counts[2] + ' / ' + counts[4] + ' / ' + counts[5]],
           ['نقل وهالك وجرد', counts[1]],
+          ['سجلات الحضور', counts[7]],
           ['إجمالي العمليات التي ستُقفل', count]
         ]
       };
@@ -2505,20 +3190,36 @@ function scrapApp() {
       const phone = this.setting('Shop_Phone', '');
       return `<h2>${this.escape(this.shopName)}</h2>${phone ? `<p class="muted">${this.escape(phone)}</p>` : ''}`;
     },
-    printTx(t) {
+    printInvoice(inv) {
       const e = s => this.escape(s);
-      const remaining = this.num(t.Total) - this.num(t.Paid);
-      const unit = t.Pack_Name || this.unitOf(t.Material_ID);
-      const qty = t.Pack_Name ? `${this.fmt(t.Pack_Qty)} ${e(t.Pack_Name)}<br><small>(${this.fmt(t.Qty)} ${e(this.unitOf(t.Material_ID))})</small>` : `${this.fmt(t.Qty)} ${e(unit)}`;
-      const body = `${this.printHeader()}<h3>فاتورة ${e(t.Type)}</h3>
-        <p class="muted">رقم: ${e(t.ID)} — التاريخ: ${e(this.fmtDate(t.Date, true))} — ${e(this.whName(this.txWh(t)))}</p>
-        <p><b>${t.Type === 'شراء' ? 'المورد' : 'العميل'}:</b> ${e(t.Party)}</p>
-        <table><tr><th>الصنف</th>${t.Gross ? '<th>قائم</th><th>فارغ</th>' : ''}<th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>
-        <tr><td>${e(t.Material_Name)}</td>${t.Gross ? `<td>${this.fmt(t.Gross)}</td><td>${this.fmt(t.Tare)}</td>` : ''}<td>${qty}</td><td>${this.fmt(t.Unit_Price)} / ${e(unit)}</td><td>${this.fmt(t.Total)}</td></tr></table>
-        <p class="total">الإجمالي: ${this.fmt(t.Total)} ج</p><p>المدفوع: ${this.fmt(t.Paid)} ج</p>
-        ${remaining > 0.001 ? `<p>المتبقي: ${this.fmt(remaining)} ج</p>` : ''}
-        ${t.Notes ? `<p>ملاحظات: ${e(t.Notes)}</p>` : ''}<p class="muted">المستخدم: ${e(t.User)}</p>`;
-      this.printHtml('فاتورة ' + t.ID, body);
+      const rest = inv.Total - inv.Paid;
+      const hasScale = inv.lines.some(l => l.Gross);
+      const rows = inv.lines.map((l, i) => {
+        const unit = l.Pack_Name || this.unitOf(l.Material_ID);
+        const qty = l.Pack_Name ? `${this.fmt(l.Pack_Qty)} ${e(l.Pack_Name)}<br><small>(${this.fmt(l.Qty)} ${e(this.unitOf(l.Material_ID))})</small>` : `${this.fmt(l.Qty)} ${e(unit)}`;
+        return `<tr><td>${i + 1}</td><td>${e(l.Material_Name)}</td>${hasScale ? `<td>${l.Gross ? this.fmt(l.Gross) : ''}</td><td>${l.Gross ? this.fmt(l.Tare) : ''}</td>` : ''}<td>${qty}</td><td>${this.fmt(l.Unit_Price)} / ${e(unit)}</td><td>${this.fmt(l.Total)}</td></tr>`;
+      }).join('');
+      const body = `${this.printHeader()}<h3>فاتورة ${e(inv.Type)}</h3>
+        <p class="muted">رقم: ${e(inv.ID)} — التاريخ: ${e(this.fmtDate(inv.Date, true))} — ${e(this.whName(this.txWh(inv)))}</p>
+        <p><b>${inv.Type === 'شراء' ? 'المورد' : 'العميل'}:</b> ${e(inv.Party)}${inv.Truck_No ? ` — <b>العربية:</b> ${e(inv.Truck_No)}` : ''}${inv.Driver ? ` — <b>السواق:</b> ${e(inv.Driver)}` : ''}</p>
+        <table><tr><th>#</th><th>الصنف</th>${hasScale ? '<th>قائم</th><th>فارغ</th>' : ''}<th>الكمية</th><th>السعر</th><th>القيمة</th></tr>${rows}</table>
+        <p class="total">الإجمالي: ${this.fmt(inv.Total)} ج</p><p>المدفوع: ${this.fmt(inv.Paid)} ج</p>
+        ${rest > 0.001 ? `<p>المتبقي: ${this.fmt(rest)} ج</p>` : ''}
+        ${inv.Notes ? `<p>ملاحظات: ${e(inv.Notes)}</p>` : ''}<p class="muted">المستخدم: ${e(inv.User)}</p>`;
+      this.printHtml('فاتورة ' + inv.ID, body);
+    },
+    /* تذكرة ميزان: قائم / فارغ / صافي لكل صنف + بيانات العربية */
+    printTicket(inv) {
+      const e = s => this.escape(s);
+      const rows = inv.lines.map(l => `<tr><td>${e(l.Material_Name)}</td><td>${l.Gross ? this.fmt(l.Gross) : '—'}</td><td>${l.Gross ? this.fmt(l.Tare) : '—'}</td><td><b>${this.fmt(l.Qty)}</b> ${e(this.unitOf(l.Material_ID))}</td></tr>`).join('');
+      const net = inv.lines.reduce((s, l) => s + this.num(l.Qty), 0);
+      const body = `<div style="max-width:420px;margin:auto;border:2px dashed #333;padding:12px">${this.printHeader()}<h3>تذكرة ميزان</h3>
+        <p class="muted">رقم: ${e(inv.ID)} — ${e(this.fmtDate(inv.Date, true))}</p>
+        <p><b>${inv.Type === 'شراء' ? 'المورد' : 'العميل'}:</b> ${e(inv.Party)}</p>
+        <p><b>رقم العربية:</b> ${e(inv.Truck_No || '..........')} &nbsp; <b>السواق:</b> ${e(inv.Driver || '..........')}</p>
+        <table><tr><th>الصنف</th><th>القائم</th><th>الفارغ</th><th>الصافي</th></tr>${rows}<tr><th colspan="3">إجمالي الصافي</th><th>${this.fmt(net)}</th></tr></table>
+        <div class="sign"><span>الوزّان: ..........</span><span>السواق: ..........</span></div></div>`;
+      this.printHtml('تذكرة ميزان ' + inv.ID, body);
     },
     printMove(m) {
       const e = s => this.escape(s);
