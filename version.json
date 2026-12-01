@@ -1,5 +1,5 @@
 {
-  "version": "5.0.0",
+  "version": "5.0.1",
   "apk": "https://github.com/sindbadmasry/Khorda/releases/latest/download/khorda.apk",
-  "notes": "نظامين: أوفلاين على الجهاز وأونلاين على Google Drive، وأكثر من شركة في نفس التطبيق"
+  "notes": "إنشاء شركة أونلاين بإدخال الرابط مباشرة"
 }
