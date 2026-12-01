@@ -81,3 +81,17 @@
 بدون المفتاح يُبنى APK تجريبي فقط (يظهر في Artifacts) ولا يُنشر. **احتفظ بملف المفتاح في مكان آمن ولا تغيّره**: أي APK بمفتاح مختلف لن يُثبَّت كتحديث فوق النسخة القديمة.
 
 بعد أي تعديل في `index.html` شغّل `tools/build-css.sh` (أو `npm run build:css`) لتحديث `app.css`، وغيّر الرقم في `version.json` و `APP_VERSION` داخل `index.html` عند إصدار نسخة جديدة.
+
+## تفعيل "تسجيل الدخول بحساب Google" لحفظ النسخ على Drive صاحب الشركة (مرة واحدة)
+
+1. افتح https://console.cloud.google.com وأنشئ مشروعاً جديداً (مثلاً: Khorda).
+2. **APIs & Services ← Library** ← فعّل **Google Drive API**.
+3. **Google Auth Platform / OAuth consent screen**: النوع **External**، اسم التطبيق وبريد الدعم، وأضف الصلاحيات:
+   `.../auth/drive.file` و `.../auth/userinfo.email` (صلاحيات غير حساسة)، ثم **Publish app** (حتى يستطيع أي حساب الدخول).
+4. **Credentials ← Create credentials ← OAuth client ID**:
+   - **Web application**: في *Authorized JavaScript origins* أضف `https://sindbadmasry.github.io` ← انسخ **Client ID**.
+   - **Android**: Package name `com.khorda.scrap` و SHA-1 مفتاح التوقيع:
+     `BA:3C:F9:78:4B:C9:F5:B8:04:7C:6A:1D:62:F1:D0:EE:93:59:0C:28`
+5. ضع **Client ID** الخاص بالـ Web في ملف `config.js` (`googleClientId`).
+
+ملاحظة: تسجيل الدخول داخل الـ APK يعمل فقط مع النسخة الموقّعة بالمفتاح الرسمي (بعد إضافة `KHORDA_KEYSTORE`)، وليس مع النسخة التجريبية.
