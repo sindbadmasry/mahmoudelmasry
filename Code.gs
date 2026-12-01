@@ -77,18 +77,10 @@ function onOpen() {
     .createMenu('مخزن الخردة')
     .addItem('إنشاء / تحديث الجداول', 'setupFromMenu')
     .addItem('نسخة احتياطية على Drive الآن', 'backupFromMenu')
-    .addItem('إعادة ربط نسخ جهاز أوفلاين', 'resetBackupPairing')
     .addToUi();
 }
 
 function setupFromMenu() { SpreadsheetApp.getUi().alert(setup()); }
-
-/** يلغي ربط جهاز الأوفلاين الحالي حتى يمكن ربط جهاز جديد بنفس الرابط */
-function resetBackupPairing() {
-  PropertiesService.getScriptProperties().deleteProperty('BACKUP_KEY');
-  try { SpreadsheetApp.getUi().alert('تم إلغاء الربط. يمكنك الآن ربط الجهاز الجديد من التطبيق.'); } catch (e) { /* تشغيل من المحرر */ }
-  return 'تم إلغاء الربط';
-}
 function backupFromMenu() { const r = dailyBackup(); SpreadsheetApp.getUi().alert('تم حفظ النسخة: ' + r.name); }
 
 function removeDefaultSheet_(ss) {
@@ -130,9 +122,6 @@ function doPost(e) {
 
     if (action === 'ping') return json_({ success: true, message: 'تم الاتصال بنجاح', time: new Date().toISOString(), app: 'scrap-warehouse', version: SCHEMA_VERSION, company: clean_(settingValue_('Shop_Name')) });
     if (action === 'login') return json_(login_(data));
-    // النسخ الاحتياطي لشركة أوفلاين على درايف صاحبها (بمفتاح ربط بدلاً من تسجيل الدخول)
-    if (action === 'pairBackup') return json_(pairBackup_(data));
-    if (action === 'uploadBackup') return json_(uploadBackup_(data));
 
     const user = verifyToken_(req.token);
     if (!user) return json_({ success: false, error: 'انتهت الجلسة، سجّل الدخول مرة أخرى', authError: true });
@@ -1307,40 +1296,6 @@ function renameColumnValue_(sheetNames, column, oldVal, newVal) {
     range.setValues(range.getValues().map(r => [clean_(r[0]) === oldVal ? newVal : r[0]]));
     invalidate_(name);
   });
-}
-
-/* ====================== نسخ شركة أوفلاين على درايف صاحبها ====================== */
-
-/** أول جهاز يطلب الربط يحصل على مفتاح سري؛ أي محاولة ربط أخرى تُرفض حتى يُلغى الربط من الشيت */
-function pairBackup_(data) {
-  const props = PropertiesService.getScriptProperties();
-  if (props.getProperty('BACKUP_KEY')) {
-    return { success: false, error: 'هذا الرابط مربوط بالفعل بجهاز آخر. لإعادة الربط: افتح الشيت ← قائمة مخزن الخردة ← إعادة ربط نسخ جهاز أوفلاين' };
-  }
-  const key = Utilities.getUuid() + Utilities.getUuid();
-  props.setProperty('BACKUP_KEY', key);
-  props.setProperty('BACKUP_LABEL', clean_(data.company).slice(0, 80) || 'شركة أوفلاين');
-  const folder = driveFolder_('OFFLINE_BACKUP_FOLDER_ID', 'نسخ مخزن الخردة - ' + props.getProperty('BACKUP_LABEL'));
-  return { success: true, key: key, folderUrl: folder.getUrl() };
-}
-
-function uploadBackup_(data) {
-  const props = PropertiesService.getScriptProperties();
-  const key = props.getProperty('BACKUP_KEY');
-  if (!key || clean_(data.key) !== key) return { success: false, error: 'مفتاح الربط غير صحيح، اربط الجهاز من جديد', unpaired: true };
-  const text = String(data.backup || '');
-  let parsed;
-  try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
-  if (!parsed || parsed.app !== 'scrap-warehouse' || !parsed.sheets) return { success: false, error: 'ملف النسخة غير صالح' };
-  const folder = driveFolder_('OFFLINE_BACKUP_FOLDER_ID', 'نسخ مخزن الخردة - ' + (props.getProperty('BACKUP_LABEL') || 'شركة أوفلاين'));
-  const name = 'khorda-backup-' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd_HH-mm') + '.json';
-  folder.createFile(Utilities.newBlob(text, 'application/json', name));
-  const keep = Math.min(Math.max(Math.round(num_(data.keep)) || 30, 1), 365);
-  const files = [];
-  const it = folder.getFiles();
-  while (it.hasNext()) files.push(it.next());
-  files.filter(f => /^khorda-backup-.*\.json$/.test(f.getName())).sort((a, b) => a.getName() < b.getName() ? 1 : -1).slice(keep).forEach(f => f.setTrashed(true));
-  return { success: true, name: name, folderUrl: folder.getUrl() };
 }
 
 /* ====================== النسخ الاحتياطي ====================== */
