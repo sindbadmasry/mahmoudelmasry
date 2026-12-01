@@ -37,14 +37,14 @@ fs.readdirSync(res).filter(d => d.startsWith('drawable')).forEach(d => {
   const target = path.join(res, d, 'splash.png');
   if (fs.existsSync(target)) fs.copyFileSync(path.join(root, 'tools/splash', d.includes('land') ? 'splash-land.png' : 'splash.png'), target);
 });
-// 4b) توحيد إصدار androidx.browser لكل الوحدات (إضافة تسجيل الدخول تطلب 1.9.0 وأخرى 1.4.0)
+// 4b) توحيد إصدار androidx.browser لكل الوحدات (1.8.0 متوافق مع compileSdk 35)
 const rootGradle = path.join(root, 'android', 'build.gradle');
 let rg = fs.readFileSync(rootGradle, 'utf8');
 if (!rg.includes("force 'androidx.browser:browser")) {
   rg += `
 subprojects {
     configurations.configureEach {
-        resolutionStrategy { force 'androidx.browser:browser:1.9.0' }
+        resolutionStrategy { force 'androidx.browser:browser:1.8.0' }
     }
 }
 `;
