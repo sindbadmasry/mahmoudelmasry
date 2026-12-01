@@ -1,5 +1,5 @@
 {
-  "version": "5.0.2",
+  "version": "5.1.0",
   "apk": "https://github.com/sindbadmasry/Khorda/releases/latest/download/khorda.apk",
-  "notes": "الشركة الأونلاين بدون أي ذكر لـ Google في الواجهة"
+  "notes": "رفع النسخ الاحتياطية للشركة الأوفلاين على Google Drive لصاحب الشركة تلقائياً"
 }

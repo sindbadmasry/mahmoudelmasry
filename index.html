@@ -879,6 +879,27 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           </template>
           <p x-show="!offlineSnaps.length" class="text-[11px] font-bold text-slate-400">لا توجد نسخ تلقائية بعد</p>
         </div>
+        <div x-show="isOffline" class="border-t pt-3 space-y-2">
+          <p class="font-black text-sm"><i class="fa-brands fa-google-drive ml-1 text-emerald-600"></i> النسخ على Google Drive لصاحب الشركة</p>
+          <template x-if="!driveLink.key">
+            <div class="space-y-2">
+              <p class="text-[10px] font-bold text-slate-400">الصق رابط السكريبت الخاص بحساب جوجل لصاحب الشركة، وبعد الربط تُرفع نسخة كل يوم تلقائياً عند وجود إنترنت.</p>
+              <input type="url" x-model="driveLink.input" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">
+              <button @click="pairDrive()" class="w-full py-2.5 bg-emerald-600 text-white rounded-xl font-black text-sm">ربط</button>
+            </div>
+          </template>
+          <template x-if="driveLink.key">
+            <div class="space-y-2">
+              <p class="text-[11px] font-black text-emerald-700"><i class="fa-solid fa-circle-check ml-1"></i> مربوط — النسخة تُرفع تلقائياً كل يوم عند وجود إنترنت</p>
+              <p class="text-[11px] font-bold text-slate-500" x-text="driveLink.last ? 'آخر رفع: ' + fmtDate(driveLink.last, true) : 'لم يتم الرفع بعد'"></p>
+              <a x-show="driveLink.folderUrl" :href="driveLink.folderUrl" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ على Drive</a>
+              <div class="grid grid-cols-2 gap-2">
+                <button @click="uploadToDrive(true)" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">رفع نسخة الآن</button>
+                <button @click="confirmAction('إلغاء ربط Google Drive على هذا الجهاز؟ لإعادة الربط بنفس الرابط لاحقاً: من الشيت ← قائمة مخزن الخردة ← إعادة ربط نسخ جهاز أوفلاين', () => unpairDrive())" class="py-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs">إلغاء الربط</button>
+              </div>
+            </div>
+          </template>
+        </div>
         <div x-show="!isOffline" class="border-t pt-3 space-y-2">
           <p class="font-black text-sm"><i class="fa-solid fa-cloud-arrow-up ml-1 text-emerald-600"></i> النسخ التلقائي اليومي</p>
           <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="driveForm.enabled" class="w-4 h-4 accent-amber-600"> نسخة يومية تلقائية</label>
@@ -1908,7 +1929,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 const API_URL_KEY = 'scrap_api_url';
 const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
 const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
-const APP_VERSION = '5.0.2';
+const APP_VERSION = '5.1.0';
 const SESSION_KEY = 'scrap_session';
 const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
@@ -2016,7 +2037,7 @@ function scrapApp() {
     companies: [], company: null, coScreen: false, isNative: false, updateInfo: null,
     wizard: { show: false, mode: '', name: '', adminUser: 'admin', pass: '', pass2: '', url: '', status: '', ok: false },
     qrW: { show: false, svg: '', link: '' }, scanW: { show: false, error: '' }, scanStream: null,
-    localPhotos: {}, offlineSnaps: [], backupReminder: '',
+    localPhotos: {}, offlineSnaps: [], backupReminder: '', driveLink: { url: '', key: '', last: '', folderUrl: '', input: '' },
     moveModal: { show: false }, moveForm: { Pack_Name: '' },
     matModal: { show: false }, matForm: { Packages: [] },
     whModal: { show: false }, whForm: {},
@@ -2057,7 +2078,7 @@ function scrapApp() {
       }
       kv.get('dir').then(h => { if (h) this.backupDirName = h.name; });
       this.online = navigator.onLine !== false;
-      window.addEventListener('online', () => { this.online = true; this.flushQueue(); });
+      window.addEventListener('online', () => { this.online = true; this.flushQueue(); if (this.isLoggedIn && this.isOffline) this.autoDriveUpload(); });
       window.addEventListener('offline', () => { this.online = false; });
       setInterval(() => { if (this.isLoggedIn && this.queue.length) this.flushQueue(); }, 30000);
       const cur = this.companies.find(c => c.id === this.storageGet(CURRENT_KEY)) || this.companies[0];
@@ -2076,6 +2097,7 @@ function scrapApp() {
       this.storageSet(CURRENT_KEY, c.id);
       this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
       this.data = EMPTY_DATA(); this.localPhotos = {}; this.offlineSnaps = []; this.backupReminder = '';
+      try { this.driveLink = Object.assign({ url: '', key: '', last: '', folderUrl: '' }, JSON.parse(this.storageGet('khorda_drive:' + c.id) || '{}'), { input: '' }); } catch (e) { this.driveLink = { url: '', key: '', last: '', folderUrl: '', input: '' }; }
       this.currentTab = 'home';
       this.defaultWh = this.storageGet(this.ck('scrap_default_wh')) || '';
       try { this.queue = JSON.parse(this.storageGet(this.ck(QUEUE_KEY)) || '[]'); this.failedQueue = JSON.parse(this.storageGet(this.ck(FAILED_KEY)) || '[]'); } catch (e) { this.queue = []; this.failedQueue = []; }
@@ -2092,7 +2114,7 @@ function scrapApp() {
     switchCompany(c) { if (!this.company || this.company.id !== c.id) this.selectCompany(c); this.coScreen = false; },
     async removeCompany(c) {
       if (c.mode === 'offline' && window.KhordaLocal) await KhordaLocal.wipe(c.id);
-      [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh', 'khorda_lastauto', 'khorda_lastext'].forEach(k => this.storageRemove(k + ':' + c.id));
+      [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh', 'khorda_lastauto', 'khorda_lastext', 'khorda_drive'].forEach(k => this.storageRemove(k + ':' + c.id));
       this.companies = this.companies.filter(x => x.id !== c.id);
       this.saveCompanies();
       if (this.company && this.company.id === c.id) {
@@ -2281,6 +2303,53 @@ function scrapApp() {
       if (!this.isOffline) return;
       await this.autoLocalBackup();
       this.refreshSnaps();
+      this.autoDriveUpload();
+    },
+    /* ---------- النسخ على Google Drive لصاحب شركة أوفلاين ---------- */
+    saveDriveLink() { const { input, ...d } = this.driveLink; this.storageSet('khorda_drive:' + this.company.id, JSON.stringify(d)); },
+    async pairDrive() {
+      const url = String(this.driveLink.input || '').trim();
+      if (!this.validUrl(url)) return this.notify('الرابط غير صحيح، يجب أن يكون بالشكل https://script.google.com/macros/s/.../exec', 'error');
+      this.loading = true; this.loadingText = 'جاري الربط...';
+      const res = await this.callApi('pairBackup', { company: this.company.name }, url);
+      this.loading = false; this.loadingText = '';
+      if (!res || !res.success) return this.notify(res && res.offline ? 'الربط يحتاج اتصال بالإنترنت' : (res && res.error) || 'تعذر الربط', 'error');
+      this.driveLink = { url, key: res.key, last: '', folderUrl: res.folderUrl || '', input: '' };
+      this.saveDriveLink();
+      this.notify('تم الربط بـ Google Drive');
+      await this.uploadToDrive(true);
+    },
+    unpairDrive() {
+      this.driveLink = { url: '', key: '', last: '', folderUrl: '', input: '' };
+      this.saveDriveLink();
+      this.notify('تم إلغاء الربط على هذا الجهاز');
+    },
+    async uploadToDrive(manual) {
+      const d = this.driveLink;
+      if (!d.key || !this.isOffline) return false;
+      if (manual) { this.loading = true; this.loadingText = 'جاري رفع النسخة على Google Drive...'; }
+      let res;
+      try {
+        const json = JSON.stringify(await KhordaLocal.engine(this.company.id).exportJSON());
+        res = await this.callApi('uploadBackup', { key: d.key, backup: json, keep: 30 }, d.url);
+      } catch (e) { res = { success: false, error: e.message }; }
+      if (manual) { this.loading = false; this.loadingText = ''; }
+      if (res && res.success) {
+        this.driveLink.last = new Date().toISOString();
+        if (res.folderUrl) this.driveLink.folderUrl = res.folderUrl;
+        this.saveDriveLink();
+        this.storageSet('khorda_lastext:' + this.company.id, this.today());
+        this.updateReminder();
+        if (manual) this.notify('تم رفع النسخة على Google Drive: ' + res.name);
+        return true;
+      }
+      if (res && res.unpaired) { this.unpairDrive(); this.notify(res.error, 'error'); }
+      else if (manual) this.notify(res && res.offline ? 'لا يوجد اتصال بالإنترنت، ستُرفع النسخة تلقائياً عند عودة الاتصال' : (res && res.error) || 'فشل الرفع', 'error');
+      return false;
+    },
+    autoDriveUpload() {
+      const d = this.driveLink;
+      if (this.isOffline && d.key && (!d.last || this.dateKey(d.last) !== this.today())) this.uploadToDrive(false);
     },
     async autoLocalBackup() {
       const cid = this.company.id, today = this.today();
@@ -2305,7 +2374,8 @@ function scrapApp() {
       if (!this.isOffline) { this.backupReminder = ''; return; }
       const last = this.storageGet('khorda_lastext:' + this.company.id);
       const days = last ? Math.floor((new Date(this.today()) - new Date(last)) / 864e5) : null;
-      this.backupReminder = days === null ? 'لم تأخذ أي نسخة احتياطية خارج الجهاز بعد. لو ضاع الموبايل تضيع البيانات.' : days >= 7 ? 'آخر نسخة خارج الجهاز منذ ' + days + ' يوم. خذ نسخة جديدة.' : '';
+      const hint = this.driveLink.key ? '' : ' (أو اربط Google Drive من الإعدادات)';
+      this.backupReminder = days === null ? 'لم تأخذ أي نسخة احتياطية خارج الجهاز بعد. لو ضاع الموبايل تضيع البيانات' + hint : days >= 7 ? 'آخر نسخة خارج الجهاز منذ ' + days + ' يوم. خذ نسخة جديدة' + hint : '';
     },
     async refreshSnaps() { if (this.isOffline) this.offlineSnaps = await KhordaLocal.listSnapshots(this.company.id); },
     async downloadSnapshot(key) {
