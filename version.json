@@ -1,5 +1,5 @@
 {
-  "version": "5.1.0",
+  "version": "5.2.0",
   "apk": "https://github.com/sindbadmasry/Khorda/releases/latest/download/khorda.apk",
-  "notes": "رفع النسخ الاحتياطية للشركة الأوفلاين على Google Drive لصاحب الشركة تلقائياً"
+  "notes": "إضافة الراتب الأسبوعي للعمال"
 }

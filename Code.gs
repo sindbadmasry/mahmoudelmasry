@@ -1178,7 +1178,7 @@ function saveWorker_(data) {
   if (all.some(w => clean_(w.Name) === name && (!existing || w.ID !== existing.ID))) throw new Error('يوجد عامل بنفس الاسم');
   const obj = {
     Name: name, Job: clean_(data.Job), Warehouse_ID: clean_(data.Warehouse_ID), Phone: clean_(data.Phone),
-    Pay_Type: data.Pay_Type === 'يومي' ? 'يومي' : 'شهري', Rate: num_(data.Rate),
+    Pay_Type: ['يومي', 'أسبوعي'].indexOf(data.Pay_Type) >= 0 ? data.Pay_Type : 'شهري', Rate: num_(data.Rate),
     Active: data.Active === false || data.Active === 'لا' ? 'لا' : 'نعم', Notes: clean_(data.Notes)
   };
   if (existing) {
@@ -1209,10 +1209,10 @@ function saveWorkerTx_(data, user) {
     Warehouse_ID: clean_(worker.Warehouse_ID), Notes: clean_(data.Notes)
   };
   if (type === 'راتب') {
-    obj.Days = worker.Pay_Type === 'يومي' ? num_(data.Days) : '';
+    obj.Days = worker.Pay_Type !== 'شهري' && data.Days !== '' && data.Days !== undefined ? num_(data.Days) : '';
     obj.Gross = round_(num_(data.Gross), 2);
     if (obj.Gross < 0 || obj.Amount < 0) throw new Error('المبالغ غير صالحة');
-    if (!obj.Period) throw new Error('حدد شهر الراتب');
+    if (!obj.Period) throw new Error('حدد فترة الراتب (الشهر أو الأسبوع)');
   } else if (obj.Amount <= 0) {
     throw new Error('أدخل المبلغ');
   }
@@ -1229,7 +1229,7 @@ function payPayroll_(data, user) {
   const items = Array.isArray(data.items) ? data.items : [];
   if (!items.length) throw new Error('لا يوجد عمال محددين');
   const period = clean_(data.Period);
-  if (!period) throw new Error('حدد شهر الرواتب');
+  if (!period) throw new Error('حدد فترة الرواتب');
   const workers = readSheet_('Workers');
   const money = resolveMoney_(data, null, true);
   const date = dateOf_(data.Date);
@@ -1242,7 +1242,7 @@ function payPayroll_(data, user) {
     const w = workers.find(x => String(x.ID) === String(it.Worker_ID));
     appendObj_('WorkerTx', {
       ID: newId_('WT'), Date: date, Worker_ID: w.ID, Type: 'راتب', Period: period,
-      Days: w.Pay_Type === 'يومي' ? num_(it.Days) : '', Gross: round_(num_(it.Gross), 2), Amount: round_(num_(it.Amount), 2),
+      Days: w.Pay_Type !== 'شهري' && it.Days !== '' && it.Days !== undefined ? num_(it.Days) : '', Gross: round_(num_(it.Gross), 2), Amount: round_(num_(it.Amount), 2),
       Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder, Warehouse_ID: clean_(w.Warehouse_ID),
       Notes: clean_(it.Notes || data.Notes), User: user.username
     });
