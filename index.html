@@ -62,9 +62,9 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between items-center gap-2" :class="company && company.id === c.id ? 'ring-2 ring-amber-400' : ''">
         <button @click="switchCompany(c)" class="flex-1 text-right">
           <p class="font-black" x-text="c.name"></p>
-          <p class="text-[11px] font-bold" :class="c.mode === 'offline' ? 'text-slate-500' : 'text-emerald-700'" x-text="c.mode === 'offline' ? 'أوفلاين — البيانات على هذا الجهاز' : 'أونلاين — Google Sheet'"></p>
+          <p class="text-[11px] font-bold" :class="c.mode === 'offline' ? 'text-slate-500' : 'text-emerald-700'" x-text="c.mode === 'offline' ? 'أوفلاين — البيانات على هذا الجهاز' : 'أونلاين'"></p>
         </button>
-        <button @click="confirmAction('إزالة ' + c.name + ' من هذا الجهاز؟' + (c.mode === 'offline' ? ' تحذير: كل بيانات هذه الشركة على الجهاز ستُحذف نهائياً.' : ' (البيانات على Google لن تتأثر)'), () => removeCompany(c))" class="p-2 text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+        <button @click="confirmAction('إزالة ' + c.name + ' من هذا الجهاز؟' + (c.mode === 'offline' ? ' تحذير: كل بيانات هذه الشركة على الجهاز ستُحذف نهائياً.' : ' (البيانات الأونلاين لن تتأثر)'), () => removeCompany(c))" class="p-2 text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
       </div>
     </template>
     <button @click="openWizard('offline')" class="w-full p-4 bg-white rounded-2xl shadow-sm text-right border-2 border-transparent hover:border-amber-300">
@@ -72,8 +72,8 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       <p class="text-[11px] font-bold text-slate-500">بدون إنترنت نهائياً، قاعدة البيانات على الموبايل. مناسبة لجهاز واحد.</p>
     </button>
     <button @click="openWizard('online')" class="w-full p-4 bg-white rounded-2xl shadow-sm text-right border-2 border-transparent hover:border-emerald-300">
-      <p class="font-black"><i class="fa-brands fa-google ml-1 text-emerald-600"></i> شركة أونلاين على Google Drive</p>
-      <p class="text-[11px] font-bold text-slate-500">قاعدة البيانات Google Sheet على درايف الشركة، وأكثر من جهاز وموظف في نفس الوقت.</p>
+      <p class="font-black"><i class="fa-solid fa-cloud ml-1 text-emerald-600"></i> شركة أونلاين</p>
+      <p class="text-[11px] font-bold text-slate-500">قاعدة بيانات أونلاين مشتركة، وأكثر من جهاز وموظف في نفس الوقت.</p>
     </button>
     <button @click="openWizard('join')" class="w-full p-4 bg-amber-600 text-white rounded-2xl shadow-lg text-right">
       <p class="font-black"><i class="fa-solid fa-qrcode ml-1"></i> الانضمام لشركة أونلاين</p>
@@ -89,7 +89,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
     <div class="text-center mb-6">
       <img src="icon-192.png" alt="" class="w-24 h-24 rounded-full mx-auto mb-4 shadow-xl shadow-amber-200">
       <h2 class="text-2xl font-black text-slate-800" x-text="company ? company.name : ''"></h2>
-      <p class="text-[11px] font-black mt-1" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'أوفلاين — على هذا الجهاز' : 'أونلاين — Google Sheet'"></p>
+      <p class="text-[11px] font-black mt-1" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'أوفلاين — على هذا الجهاز' : 'أونلاين'"></p>
     </div>
     <div x-show="updateInfo" class="mb-4 p-3 bg-sky-50 rounded-2xl text-xs font-black text-sky-800 flex justify-between items-center"><span x-text="'تحديث جديد متاح: ' + (updateInfo ? updateInfo.version : '')"></span><button @click="openUpdate()" class="mini bg-white">تنزيل</button></div>
     <div class="space-y-4">
@@ -825,7 +825,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <div class="flex justify-between items-center">
           <div>
             <p class="font-black"><i class="fa-solid fa-building ml-1 text-amber-600"></i> <span x-text="company ? company.name : ''"></span></p>
-            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : 'نظام أونلاين — Google Sheet'"></p>
+            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : 'نظام أونلاين'"></p>
           </div>
           <button @click="logout(); coScreen = true" class="mini bg-slate-100 text-slate-700">تبديل / إضافة شركة</button>
         </div>
@@ -834,7 +834,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
       </div>
 
       <div x-show="!isOffline" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
-        <p class="font-black"><i class="fa-brands fa-google ml-1 text-amber-600"></i> رابط Google Apps Script</p>
+        <p class="font-black"><i class="fa-solid fa-link ml-1 text-amber-600"></i> رابط الشركة</p>
         <p class="text-[11px] font-bold text-slate-400">رابط الـ Web App الخاص بالسكريبت (ينتهي بـ /exec). يُحفظ على هذا الجهاز فقط.</p>
         <input type="url" x-model="apiForm.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">
         <div class="flex gap-2">
@@ -880,7 +880,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           <p x-show="!offlineSnaps.length" class="text-[11px] font-bold text-slate-400">لا توجد نسخ تلقائية بعد</p>
         </div>
         <div x-show="!isOffline" class="border-t pt-3 space-y-2">
-          <p class="font-black text-sm"><i class="fa-brands fa-google-drive ml-1 text-emerald-600"></i> النسخ التلقائي على Google Drive</p>
+          <p class="font-black text-sm"><i class="fa-solid fa-cloud-arrow-up ml-1 text-emerald-600"></i> النسخ التلقائي اليومي</p>
           <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="driveForm.enabled" class="w-4 h-4 accent-amber-600"> نسخة يومية تلقائية</label>
           <div class="grid grid-cols-2 gap-2">
             <div><label class="lbl">ساعة النسخ (0 - 23)</label><input type="number" min="0" max="23" x-model="driveForm.hour" class="inp text-sm"></div>
@@ -888,11 +888,11 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           </div>
           <div class="grid grid-cols-2 gap-2">
             <button @click="saveAutoBackup()" class="py-2 bg-slate-800 text-white rounded-xl font-black text-xs">حفظ الإعداد</button>
-            <button @click="backupToDrive()" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">نسخة على Drive الآن</button>
+            <button @click="backupToDrive()" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">نسخة أونلاين الآن</button>
           </div>
-          <p x-show="setting('Last_Drive_Backup', '')" class="text-[11px] font-bold text-slate-500" x-text="'آخر نسخة على Drive: ' + driveLastText"></p>
-          <a x-show="setting('Drive_Folder_Url', '')" :href="setting('Drive_Folder_Url', '')" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ على Drive</a>
-          <p class="text-[10px] font-bold text-slate-400">لو ظهر خطأ صلاحيات: افتح محرر Apps Script وشغّل الدالة setup مرة واحدة ووافق على صلاحية Google Drive.</p>
+          <p x-show="setting('Last_Drive_Backup', '')" class="text-[11px] font-bold text-slate-500" x-text="'آخر نسخة: ' + driveLastText"></p>
+          <a x-show="setting('Drive_Folder_Url', '')" :href="setting('Drive_Folder_Url', '')" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ</a>
+          <p class="text-[10px] font-bold text-slate-400">لو ظهر خطأ صلاحيات: افتح محرر السكريبت وشغّل الدالة setup مرة واحدة ووافق على الصلاحيات.</p>
         </div>
         <button @click="openAudit()" class="w-full py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-clock-rotate-left ml-1"></i> سجل التعديلات والحذف</button>
       </div>
@@ -1040,7 +1040,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
         <div><label class="lbl">ملاحظات</label><input type="text" x-model="invForm.Notes" class="inp"></div>
       </div>
       <div class="p-3 bg-slate-50 rounded-2xl space-y-2">
-        <label class="text-xs font-black text-slate-600 flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-camera"></i> <span x-text="isOffline ? 'صور العربية / البضاعة (تُحفظ على الجهاز)' : 'صور العربية / البضاعة (تُرفع على Google Drive)'"></span>
+        <label class="text-xs font-black text-slate-600 flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-camera"></i> <span x-text="isOffline ? 'صور العربية / البضاعة (تُحفظ على الجهاز)' : 'صور العربية / البضاعة (تُحفظ أونلاين)'"></span>
           <input type="file" accept="image/*" capture="environment" multiple @change="addPhotos($event)" class="hidden">
           <span class="mini bg-white border">إضافة صورة</span>
         </label>
@@ -1880,7 +1880,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 <!-- ===================== نافذة رابط الاتصال (قبل الدخول) ===================== -->
 <div x-show="apiModal" x-cloak class="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3">
-    <h3 class="font-black text-xl"><i class="fa-brands fa-google ml-1 text-amber-600"></i> رابط Google Apps Script</h3>
+    <h3 class="font-black text-xl"><i class="fa-solid fa-link ml-1 text-amber-600"></i> رابط الشركة</h3>
     <p class="text-[11px] font-bold text-slate-400">ضع رابط الـ Web App بعد نشر السكريبت (Deploy → Web app). الرابط ينتهي بـ /exec</p>
     <input type="url" x-model="apiForm.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">
     <p x-show="apiForm.status" class="text-xs font-black" :class="apiForm.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="apiForm.status"></p>
@@ -1908,7 +1908,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 const API_URL_KEY = 'scrap_api_url';
 const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
 const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
-const APP_VERSION = '5.0.1';
+const APP_VERSION = '5.0.2';
 const SESSION_KEY = 'scrap_session';
 const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
@@ -2375,7 +2375,7 @@ function scrapApp() {
         } catch (e) { return { success: false, error: 'خطأ في قاعدة البيانات المحلية: ' + (e.message || e) }; }
       }
       const target = url || this.apiUrl;
-      if (!target) { this.notify('اضبط رابط Google Apps Script من الإعدادات أولاً', 'error'); return { success: false, error: 'no url' }; }
+      if (!target) { this.notify('اضبط رابط الشركة من الإعدادات أولاً', 'error'); return { success: false, error: 'no url' }; }
       try {
         const res = await fetch(target, {
           method: 'POST',
@@ -3397,11 +3397,11 @@ function scrapApp() {
       await this.run('setAutoBackup', { enabled: this.driveForm.enabled, hour: this.driveForm.hour, keep: this.driveForm.keep }, this.driveForm.enabled ? 'تم تفعيل النسخ اليومي على Drive' : 'تم إيقاف النسخ اليومي');
     },
     async backupToDrive() {
-      this.loading = true; this.loadingText = 'جاري الحفظ على Google Drive...';
+      this.loading = true; this.loadingText = 'جاري حفظ النسخة...';
       const res = await this.callApi('backupToDrive', {}, null, { withData: true });
       this.loading = false; this.loadingText = '';
-      if (res && res.success) { this.notify('تم حفظ النسخة على Drive: ' + res.name); if (res.data) this.applyData(res.data); }
-      else this.notify(res && res.error || 'فشل الحفظ على Drive', 'error');
+      if (res && res.success) { this.notify('تم حفظ النسخة: ' + res.name); if (res.data) this.applyData(res.data); }
+      else this.notify(res && res.error || 'فشل حفظ النسخة', 'error');
     },
     async changePassword() {
       if (!this.pwForm.oldPassword || !this.pwForm.newPassword) return this.notify('أدخل كلمتي المرور', 'error');
