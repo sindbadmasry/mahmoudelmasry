@@ -37,4 +37,34 @@ fs.readdirSync(res).filter(d => d.startsWith('drawable')).forEach(d => {
   const target = path.join(res, d, 'splash.png');
   if (fs.existsSync(target)) fs.copyFileSync(path.join(root, 'tools/splash', d.includes('land') ? 'splash-land.png' : 'splash.png'), target);
 });
+// 5) الواجهة الرئيسية مع دعم تسجيل الدخول بجوجل (صلاحية Drive) عبر إضافة SocialLogin
+const pkg = require(path.join(root, 'capacitor.config.json')).appId;
+const mainDir = path.join(app, 'src/main/java', ...pkg.split('.'));
+fs.mkdirSync(mainDir, { recursive: true });
+fs.writeFileSync(path.join(mainDir, 'MainActivity.java'), `package ${pkg};
+
+import android.content.Intent;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginHandle;
+import ee.forgr.capacitor.social.login.GoogleProvider;
+import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
+import ee.forgr.capacitor.social.login.SocialLoginPlugin;
+
+public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN && requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) {
+            PluginHandle handle = getBridge().getPlugin("SocialLogin");
+            if (handle == null) return;
+            Plugin plugin = handle.getInstance();
+            if (plugin instanceof SocialLoginPlugin) ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
+        }
+    }
+
+    @Override
+    public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
+}
+`);
 console.log('android configured: version', version, 'build', build);

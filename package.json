@@ -1,7 +1,7 @@
 {
   "name": "khorda",
   "private": true,
-  "version": "5.3.0",
+  "version": "5.4.0",
   "description": "نظام إدارة مخازن الخردة — تطبيق أندرويد (Capacitor) + نسخة ويب",
   "scripts": {
     "build:css": "tailwindcss -i tools/tailwind.css -o app.css --content index.html --minify",
@@ -12,7 +12,8 @@
     "@capacitor/android": "7.6.11",
     "@capacitor/core": "7.6.11",
     "@capacitor/filesystem": "7.1.9",
-    "@capacitor/share": "7.0.4"
+    "@capacitor/share": "7.0.4",
+    "@capgo/capacitor-social-login": "7.20.0"
   },
   "devDependencies": {
     "@capacitor/cli": "7.6.11",

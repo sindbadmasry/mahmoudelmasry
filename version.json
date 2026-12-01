@@ -1,5 +1,5 @@
 {
-  "version": "5.3.0",
+  "version": "5.4.0",
   "apk": "https://github.com/sindbadmasry/Khorda/releases/latest/download/khorda.apk",
-  "notes": "حفظ النسخة الاحتياطية على Google Drive الخاص بصاحب الشركة بضغطة، مع تذكير يومي"
+  "notes": "تسجيل الدخول بحساب Google الخاص بصاحب الشركة ورفع النسخ الاحتياطية على Drive الخاص به"
 }

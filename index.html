@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="vendor/cairo/cairo.css">
 <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+<script src="config.js"></script>
 <script src="engine.js"></script>
 <script defer src="vendor/alpine.min.js"></script>
 <style>
@@ -128,7 +129,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
   </div>
   <div x-show="isAdmin && backupReminder" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2 bg-amber-50 text-amber-800">
     <span><i class="fa-brands fa-google-drive ml-1"></i><span x-text="backupReminder"></span></span>
-    <button @click="backupNow()" class="mini bg-white whitespace-nowrap">حفظ على Drive</button>
+    <button @click="reminderAction()" class="mini bg-white whitespace-nowrap" x-text="driveReady && !gdrive.email ? 'ربط Drive' : 'حفظ على Drive'"></button>
   </div>
   <div x-show="!isOffline && (!online || queue.length || failedQueue.length)" x-cloak class="mx-4 mt-3 p-3 rounded-2xl text-xs font-black flex justify-between items-center gap-2" :class="failedQueue.length ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'">
     <span><i class="fa-solid ml-1" :class="online ? 'fa-cloud-arrow-up' : 'fa-wifi'"></i><span x-text="queueBannerText"></span></span>
@@ -859,8 +860,8 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           </template>
         </div>
         <p class="text-[10px] font-bold text-slate-400">كل نسخة تُحفظ في فولدر باسم التاريخ والوقت، وتحتوي على ملف Excel للقراءة وملف JSON للاسترجاع.</p>
-        <button @click="backupNow()" class="w-full py-3 bg-emerald-600 text-white rounded-2xl font-black text-sm"><i class="fa-brands fa-google-drive ml-1"></i> حفظ نسخة على Google Drive الخاص بي</button>
-        <p class="text-[10px] font-bold text-slate-400">بعد الضغط تظهر قائمة المشاركة: اختر <b>Drive</b> ثم <b>حفظ</b>. النسخة تُحفظ في حسابك أنت فقط. (على الكمبيوتر يتم تنزيل الملفات، ارفعها على drive.google.com)</p>
+        <button @click="backupNow()" class="w-full py-3 bg-emerald-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-share-nodes ml-1"></i> حفظ / مشاركة نسخة احتياطية</button>
+        <p class="text-[10px] font-bold text-slate-400">تظهر قائمة المشاركة لحفظ الملفات في أي مكان (Drive، واتساب...). وعلى الكمبيوتر يتم تنزيل الملفات.</p>
         <div class="grid grid-cols-2 gap-2">
           <button @click="openRestore()" class="py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-upload ml-1"></i> استرجاع نسخة</button>
           <button @click="openCloseWizard()" class="py-3 bg-rose-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-box-archive ml-1"></i> إقفال فترة</button>
@@ -880,20 +881,28 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
           </template>
           <p x-show="!offlineSnaps.length" class="text-[11px] font-bold text-slate-400">لا توجد نسخ تلقائية بعد</p>
         </div>
-        <div x-show="!isOffline" class="border-t pt-3 space-y-2">
-          <p class="font-black text-sm"><i class="fa-solid fa-cloud-arrow-up ml-1 text-emerald-600"></i> النسخ التلقائي اليومي</p>
-          <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="driveForm.enabled" class="w-4 h-4 accent-amber-600"> نسخة يومية تلقائية</label>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="lbl">ساعة النسخ (0 - 23)</label><input type="number" min="0" max="23" x-model="driveForm.hour" class="inp text-sm"></div>
-            <div><label class="lbl">الاحتفاظ بآخر (نسخة)</label><input type="number" min="1" x-model="driveForm.keep" class="inp text-sm"></div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button @click="saveAutoBackup()" class="py-2 bg-slate-800 text-white rounded-xl font-black text-xs">حفظ الإعداد</button>
-            <button @click="backupToDrive()" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">نسخة أونلاين الآن</button>
-          </div>
-          <p x-show="setting('Last_Drive_Backup', '')" class="text-[11px] font-bold text-slate-500" x-text="'آخر نسخة: ' + driveLastText"></p>
-          <a x-show="setting('Drive_Folder_Url', '')" :href="setting('Drive_Folder_Url', '')" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ</a>
-          <p class="text-[10px] font-bold text-slate-400">لو ظهر خطأ صلاحيات: افتح محرر السكريبت وشغّل الدالة setup مرة واحدة ووافق على الصلاحيات.</p>
+        <div class="border-t pt-3 space-y-2">
+          <p class="font-black text-sm"><i class="fa-brands fa-google-drive ml-1 text-emerald-600"></i> Google Drive الخاص بك</p>
+          <template x-if="!driveReady">
+            <p class="text-[10px] font-bold text-slate-400">تسجيل الدخول بحساب جوجل غير مفعّل بعد في هذا الإصدار. استخدم زر الحفظ بالأعلى واختر Drive من قائمة المشاركة.</p>
+          </template>
+          <template x-if="driveReady && !gdrive.email">
+            <div class="space-y-2">
+              <p class="text-[10px] font-bold text-slate-400">سجّل الدخول بأي حساب جوجل تختاره، وبعد موافقتك تُرفع نسخة يومية على Drive الخاص بك. التطبيق لا يرى إلا الملفات التي يُنشئها هو فقط.</p>
+              <button @click="connectGoogle()" class="w-full py-3 bg-white border-2 border-slate-200 rounded-2xl font-black text-sm"><i class="fa-brands fa-google ml-1 text-rose-500"></i> تسجيل الدخول بحساب Google</button>
+            </div>
+          </template>
+          <template x-if="driveReady && gdrive.email">
+            <div class="space-y-2">
+              <p class="text-[11px] font-black text-emerald-700"><i class="fa-solid fa-circle-check ml-1"></i> <span x-text="gdrive.email"></span></p>
+              <p class="text-[11px] font-bold text-slate-500" x-text="gdrive.last ? 'آخر رفع: ' + fmtDate(gdrive.last, true) : 'لم يتم الرفع بعد'"></p>
+              <a x-show="gdrive.folderId" :href="'https://drive.google.com/drive/folders/' + gdrive.folderId" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ على Drive</a>
+              <div class="grid grid-cols-2 gap-2">
+                <button @click="uploadToGoogle(true)" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">رفع نسخة الآن</button>
+                <button @click="confirmAction('فصل حساب ' + gdrive.email + ' من هذا الجهاز؟ النسخ الموجودة على Drive لن تُحذف.', () => disconnectGoogle())" class="py-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs">فصل الحساب</button>
+              </div>
+            </div>
+          </template>
         </div>
         <button @click="openAudit()" class="w-full py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-clock-rotate-left ml-1"></i> سجل التعديلات والحذف</button>
       </div>
@@ -1918,7 +1927,7 @@ body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparen
 const API_URL_KEY = 'scrap_api_url';
 const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
 const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
-const APP_VERSION = '5.3.0';
+const APP_VERSION = '5.4.0';
 const SESSION_KEY = 'scrap_session';
 const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
@@ -2026,7 +2035,7 @@ function scrapApp() {
     companies: [], company: null, coScreen: false, isNative: false, updateInfo: null,
     wizard: { show: false, mode: '', name: '', adminUser: 'admin', pass: '', pass2: '', url: '', status: '', ok: false },
     qrW: { show: false, svg: '', link: '' }, scanW: { show: false, error: '' }, scanStream: null,
-    localPhotos: {}, offlineSnaps: [], backupReminder: '',
+    localPhotos: {}, offlineSnaps: [], backupReminder: '', gdrive: { email: '', folderId: '', last: '', token: '', exp: 0 },
     moveModal: { show: false }, moveForm: { Pack_Name: '' },
     matModal: { show: false }, matForm: { Packages: [] },
     whModal: { show: false }, whForm: {},
@@ -2086,6 +2095,7 @@ function scrapApp() {
       this.storageSet(CURRENT_KEY, c.id);
       this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
       this.data = EMPTY_DATA(); this.localPhotos = {}; this.offlineSnaps = []; this.backupReminder = '';
+      try { this.gdrive = Object.assign({ email: '', folderId: '', last: '', token: '', exp: 0 }, JSON.parse(this.storageGet('khorda_gdrive:' + c.id) || '{}')); } catch (e) { this.gdrive = { email: '', folderId: '', last: '', token: '', exp: 0 }; }
       this.currentTab = 'home';
       this.defaultWh = this.storageGet(this.ck('scrap_default_wh')) || '';
       try { this.queue = JSON.parse(this.storageGet(this.ck(QUEUE_KEY)) || '[]'); this.failedQueue = JSON.parse(this.storageGet(this.ck(FAILED_KEY)) || '[]'); } catch (e) { this.queue = []; this.failedQueue = []; }
@@ -2102,7 +2112,7 @@ function scrapApp() {
     switchCompany(c) { if (!this.company || this.company.id !== c.id) this.selectCompany(c); this.coScreen = false; },
     async removeCompany(c) {
       if (c.mode === 'offline' && window.KhordaLocal) await KhordaLocal.wipe(c.id);
-      [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh', 'khorda_lastauto', 'khorda_lastext'].forEach(k => this.storageRemove(k + ':' + c.id));
+      [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh', 'khorda_lastauto', 'khorda_lastext', 'khorda_gdrive'].forEach(k => this.storageRemove(k + ':' + c.id));
       this.companies = this.companies.filter(x => x.id !== c.id);
       this.saveCompanies();
       if (this.company && this.company.id === c.id) {
@@ -2289,6 +2299,7 @@ function scrapApp() {
     /* ---------- النظام الأوفلاين: نسخ تلقائي وصور ---------- */
     async afterLogin() {
       this.updateReminder();
+      this.autoGoogleUpload();
       if (!this.isOffline) return;
       await this.autoLocalBackup();
       this.refreshSnaps();
@@ -2310,6 +2321,123 @@ function scrapApp() {
         this.storageSet('khorda_lastauto:' + cid, today);
       } catch (e) { /* لا نوقف العمل بسبب النسخ التلقائي */ }
       this.updateReminder();
+    },
+    /* ---------- Google Drive الخاص بصاحب الشركة (تسجيل دخول بحسابه هو) ---------- */
+    get driveReady() { return !!(window.KHORDA_CONFIG && KHORDA_CONFIG.googleClientId) && (!this.isNative || !!(window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.SocialLogin)); },
+    saveGdrive() { this.storageSet('khorda_gdrive:' + this.company.id, JSON.stringify(this.gdrive)); },
+    reminderAction() { if (this.driveReady && !this.gdrive.email) this.connectGoogle(); else if (this.driveReady) this.uploadToGoogle(true); else this.backupNow(); },
+    /** يرجع توكن صالح، ولو انتهى يطلب من المستخدم تسجيل الدخول (يحتاج ضغطة من المستخدم) */
+    async googleToken() {
+      const g = this.gdrive;
+      if (g.token && g.exp > Date.now() + 60000) return g.token;
+      const clientId = KHORDA_CONFIG.googleClientId;
+      const scopes = ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/userinfo.email'];
+      let token, expiresIn = 3600;
+      if (this.isNative) {
+        const SL = Capacitor.Plugins.SocialLogin;
+        if (!this._slReady) { await SL.initialize({ google: { webClientId: clientId } }); this._slReady = true; }
+        const r = await SL.login({ provider: 'google', options: { scopes } });
+        token = r && r.result && r.result.accessToken && r.result.accessToken.token;
+        if (!token) throw new Error('لم يتم منح صلاحية Drive');
+      } else {
+        await this.loadScript('https://accounts.google.com/gsi/client');
+        token = await new Promise((resolve, reject) => {
+          const tc = google.accounts.oauth2.initTokenClient({
+            client_id: clientId, scope: scopes.join(' '),
+            callback: r => { if (r && r.access_token) { expiresIn = Number(r.expires_in) || 3600; resolve(r.access_token); } else reject(new Error(r && r.error_description || 'تم إلغاء تسجيل الدخول')); },
+            error_callback: e => reject(new Error(e && e.type === 'popup_closed' ? 'تم إغلاق نافذة تسجيل الدخول' : 'تعذر فتح نافذة تسجيل الدخول'))
+          });
+          tc.requestAccessToken(g.email ? { prompt: '', login_hint: g.email } : { prompt: 'consent' });
+        });
+      }
+      g.token = token; g.exp = Date.now() + expiresIn * 1000;
+      this.saveGdrive();
+      return token;
+    },
+    async gapi(url, opts = {}) {
+      const token = await this.googleToken();
+      const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {}) }));
+      if (r.status === 401) { this.gdrive.token = ''; this.gdrive.exp = 0; this.saveGdrive(); throw new Error('انتهت صلاحية الدخول، اضغط مرة أخرى'); }
+      if (!r.ok) throw new Error('خطأ من Google Drive (' + r.status + ')');
+      return r.status === 204 ? null : r.json();
+    },
+    async connectGoogle() {
+      if (!this.driveReady) return;
+      try {
+        this.gdrive.token = ''; this.gdrive.exp = 0;
+        await this.googleToken();
+        const info = await this.gapi('https://www.googleapis.com/oauth2/v3/userinfo');
+        this.gdrive.email = info.email || 'حساب Google';
+        this.saveGdrive();
+        this.notify('تم ربط ' + this.gdrive.email);
+        await this.uploadToGoogle(true);
+      } catch (e) { this.loading = false; this.notify(e.message || 'تعذر تسجيل الدخول', 'error'); }
+    },
+    async disconnectGoogle() {
+      const token = this.gdrive.token;
+      try {
+        if (this.isNative) await Capacitor.Plugins.SocialLogin.logout({ provider: 'google' });
+        else if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token, () => {});
+      } catch (e) {}
+      this.gdrive = { email: '', folderId: '', last: '', token: '', exp: 0 };
+      this.saveGdrive();
+      this.notify('تم فصل حساب Google من هذا الجهاز');
+    },
+    async googleFolder() {
+      const g = this.gdrive, api = 'https://www.googleapis.com/drive/v3/files';
+      if (g.folderId) {
+        try { const f = await this.gapi(api + '/' + g.folderId + '?fields=id,trashed'); if (f && !f.trashed) return g.folderId; } catch (e) { if (/انتهت/.test(e.message)) throw e; }
+      }
+      const name = 'نسخ مخزن الخردة - ' + (this.setting('Shop_Name', '') || this.company.name);
+      const q = encodeURIComponent("mimeType='application/vnd.google-apps.folder' and trashed=false and name='" + name.replace(/'/g, "\\'") + "'");
+      const found = await this.gapi(api + '?q=' + q + '&fields=files(id)&spaces=drive');
+      g.folderId = found.files && found.files[0] ? found.files[0].id : (await this.gapi(api + '?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.folder' }) })).id;
+      this.saveGdrive();
+      return g.folderId;
+    },
+    async googleUploadFile(folderId, name, blob) {
+      const boundary = 'khorda' + Date.now().toString(36);
+      const meta = JSON.stringify({ name, parents: [folderId] });
+      const body = new Blob(['--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + boundary + '\r\nContent-Type: ' + (blob.type || 'application/octet-stream') + '\r\n\r\n', blob, '\r\n--' + boundary + '--']);
+      return this.gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body });
+    },
+    /** رفع نسخة (Excel + ملف استرجاع) على Drive صاحب الشركة، والاحتفاظ بآخر 30 نسخة */
+    async uploadToGoogle(manual) {
+      if (!this.driveReady || !this.gdrive.email) return false;
+      if (manual) { this.loading = true; this.loadingText = 'جاري الرفع على Google Drive...'; }
+      try {
+        const res = await this.callApi('exportAll');
+        if (!res || !res.success) throw new Error(res && res.error || 'تعذر تجهيز النسخة');
+        await this.ensureXLSX();
+        const json = JSON.stringify(res.backup), xlsx = this.buildXlsx(res.backup);
+        const folderId = await this.googleFolder();
+        const stamp = 'khorda-backup-' + this.stampName();
+        await this.googleUploadFile(folderId, stamp + '.json', new Blob([json], { type: 'application/json' }));
+        await this.googleUploadFile(folderId, stamp + '.xlsx', xlsx);
+        try {
+          const list = await this.gapi('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent("'" + folderId + "' in parents and trashed=false") + '&fields=files(id,name)&pageSize=500');
+          const stamps = [...new Set((list.files || []).map(f => f.name.replace(/\.(json|xlsx)$/, '')))].sort().reverse();
+          const drop = stamps.slice(30);
+          for (const f of (list.files || []).filter(f => drop.includes(f.name.replace(/\.(json|xlsx)$/, '')))) await this.gapi('https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE' });
+        } catch (e) {}
+        this.gdrive.last = new Date().toISOString();
+        this.saveGdrive();
+        this.storageSet('khorda_lastext:' + this.company.id, this.today());
+        this.updateReminder();
+        if (manual) this.notify('تم رفع النسخة على Google Drive (' + this.gdrive.email + ')');
+        return true;
+      } catch (e) {
+        if (manual) this.notify(e.message || 'فشل الرفع', 'error');
+        return false;
+      } finally {
+        if (manual) { this.loading = false; this.loadingText = ''; }
+      }
+    },
+    /* رفع تلقائي مرة يومياً لو تسجيل الدخول ما زال صالحاً (بدون أي نافذة) */
+    autoGoogleUpload() {
+      const g = this.gdrive;
+      if (!this.isAdmin || !this.driveReady || !g.email || (g.last && this.dateKey(g.last) === this.today())) return;
+      if (g.token && g.exp > Date.now() + 60000) this.uploadToGoogle(false);
     },
     /* تذكير يومي لمدير الشركة بأخذ نسخة على Google Drive الخاص به (في النظامين) */
     updateReminder() {
@@ -2509,6 +2637,8 @@ function scrapApp() {
       this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', '') };
       this.driveForm = { enabled: this.setting('Auto_Backup', '') === 'نعم', hour: this.num(this.setting('Backup_Hour', 2)), keep: this.num(this.setting('Drive_Keep', 30)) };
       if (this.defaultWh && !this.whById(this.defaultWh)) this.defaultWh = '';
+      const shop = String(this.setting('Shop_Name', '') || '').trim();
+      if (shop && this.company && this.company.name !== shop) { this.company.name = shop; const c = this.companies.find(x => x.id === this.company.id); if (c) c.name = shop; this.saveCompanies(); }
       if (cache && !this.isOffline) { try { localStorage.setItem(this.ck(CACHE_KEY), JSON.stringify({ user: this.user.username, data: res })); } catch (e) {} }
     },
 
