@@ -37,6 +37,20 @@ fs.readdirSync(res).filter(d => d.startsWith('drawable')).forEach(d => {
   const target = path.join(res, d, 'splash.png');
   if (fs.existsSync(target)) fs.copyFileSync(path.join(root, 'tools/splash', d.includes('land') ? 'splash-land.png' : 'splash.png'), target);
 });
+// 4b) توحيد إصدار androidx.browser لكل الوحدات (إضافة تسجيل الدخول تطلب 1.9.0 وأخرى 1.4.0)
+const rootGradle = path.join(root, 'android', 'build.gradle');
+let rg = fs.readFileSync(rootGradle, 'utf8');
+if (!rg.includes("force 'androidx.browser:browser")) {
+  rg += `
+subprojects {
+    configurations.configureEach {
+        resolutionStrategy { force 'androidx.browser:browser:1.9.0' }
+    }
+}
+`;
+  fs.writeFileSync(rootGradle, rg);
+}
+
 // 5) الواجهة الرئيسية مع دعم تسجيل الدخول بجوجل (صلاحية Drive) عبر إضافة SocialLogin
 const pkg = require(path.join(root, 'capacitor.config.json')).appId;
 const mainDir = path.join(app, 'src/main/java', ...pkg.split('.'));
