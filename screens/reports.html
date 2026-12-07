@@ -1,0 +1,87 @@
+    <!-- ===================== التقارير والرسوم ===================== -->
+    <div x-show="currentTab === 'reports'" class="space-y-4 viz">
+      <div class="flex items-center gap-2">
+        <button @click="currentTab = 'home'" class="p-2 bg-white rounded-xl shadow-sm" title="رجوع"><i class="fa-solid fa-arrow-right"></i></button>
+        <h2 class="font-black text-lg">التقارير والرسوم البيانية</h2>
+      </div>
+      <div class="bg-white p-3 rounded-2xl shadow-sm grid grid-cols-3 gap-2">
+        <input type="date" x-model="filter.from" class="inp text-xs p-2">
+        <input type="date" x-model="filter.to" class="inp text-xs p-2">
+        <select x-model="filter.wh" class="inp text-xs p-2">
+          <option value="">كل المخازن</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm">
+        <div class="flex justify-between items-center mb-2">
+          <p class="font-black text-sm" x-text="'المبيعات والمشتريات ' + (dailySeries.monthly ? 'شهرياً' : 'يومياً')"></p>
+          <button @click="showDailyTable = !showDailyTable" class="mini bg-slate-100 text-slate-600" x-text="showDailyTable ? 'إخفاء الجدول' : 'عرض كجدول'"></button>
+        </div>
+        <div class="flex gap-4 text-[11px] font-bold text-slate-600 mb-1">
+          <template x-for="s in dailySeries.series" :key="s.name"><span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 rounded" :style="'background:' + s.color + ';height:3px'"></span><span x-text="s.name"></span></span></template>
+        </div>
+        <div class="relative" @pointermove="chartMove($event, 'daily', dailySeries.labels.length)" @pointerleave="hover.daily = null">
+          <div x-html="lineChart('daily', dailySeries)"></div>
+          <div x-show="hover.daily !== null && dailySeries.labels[hover.daily] !== undefined" class="absolute top-0 bg-white border shadow-lg rounded-xl px-3 py-2 text-[11px] pointer-events-none whitespace-nowrap" :style="tipStyle('daily', dailySeries.labels.length)">
+            <p class="font-black text-slate-500" x-text="dailySeries.labels[hover.daily]"></p>
+            <template x-for="s in dailySeries.series" :key="s.name"><p><b class="tabular-nums" x-text="fmt(s.values[hover.daily])"></b> <span class="text-slate-500" x-text="s.name"></span></p></template>
+          </div>
+        </div>
+        <div x-show="showDailyTable" class="overflow-x-auto mt-2 max-h-64 custom-scrollbar">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">الفترة</th><th class="p-2">المبيعات</th><th class="p-2">المشتريات</th></tr></thead>
+            <tbody><template x-for="(l, i) in dailySeries.labels" :key="l"><tr class="border-t font-bold"><td class="p-2" x-text="l"></td><td class="p-2 text-center" x-text="fmt(dailySeries.series[0].values[i])"></td><td class="p-2 text-center" x-text="fmt(dailySeries.series[1].values[i])"></td></tr></template></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm">
+        <p class="font-black text-sm mb-3">مجمل الربح حسب الصنف</p>
+        <template x-for="r in profitByMaterial" :key="r.name">
+          <div class="mb-2">
+            <div class="flex justify-between text-[11px] font-bold"><span x-text="r.name"></span><span class="tabular-nums" x-text="fmt(r.profit) + ' ج (' + fmt(r.qty) + ' ' + r.unit + ')'"></span></div>
+            <div class="h-2.5 bg-slate-100 rounded-full mt-1"><div class="h-2.5 rounded-full" :style="'width:' + r.pct + '%;background:' + (r.profit >= 0 ? 'var(--s1)' : '#94a3b8')"></div></div>
+          </div>
+        </template>
+        <p x-show="!profitByMaterial.length" class="text-center text-slate-400 text-xs font-bold">لا توجد مبيعات في الفترة</p>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+        <p class="p-4 font-black text-sm border-b">الربح حسب المخزن</p>
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">المخزن</th><th class="p-2">المبيعات</th><th class="p-2">مجمل الربح</th><th class="p-2">مصروفات</th><th class="p-2">رواتب</th><th class="p-2">هالك</th><th class="p-2">الصافي</th></tr></thead>
+            <tbody>
+              <template x-for="r in whReport" :key="r.name">
+                <tr class="border-t font-bold"><td class="p-2" x-text="r.name"></td><td class="p-2 text-center" x-text="fmt(r.sales)"></td><td class="p-2 text-center" x-text="fmt(r.gross)"></td><td class="p-2 text-center" x-text="fmt(r.expenses)"></td><td class="p-2 text-center" x-text="fmt(r.salaries)"></td><td class="p-2 text-center" x-text="fmt(r.waste)"></td><td class="p-2 text-center" :class="r.net >= 0 ? 'text-emerald-700' : 'text-rose-600'" x-text="fmt(r.net)"></td></tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+        <div class="p-4 border-b flex justify-between items-center">
+          <p class="font-black text-sm">أعمار الديون (مستحق لنا)</p>
+          <button @click="printAging()" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+        </div>
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">العميل</th><th class="p-2">حتى 30 يوم</th><th class="p-2">31-60</th><th class="p-2">61-90</th><th class="p-2">أكثر من 90</th><th class="p-2">الإجمالي</th><th class="p-2"></th></tr></thead>
+            <tbody>
+              <template x-for="r in aging" :key="r.name">
+                <tr class="border-t font-bold">
+                  <td class="p-2" x-text="r.name"></td>
+                  <template x-for="(v, k) in r.b" :key="k"><td class="p-2 text-center tabular-nums" :class="k === 3 && v > 0 ? 'text-rose-600' : ''" x-text="v ? fmt(v) : '—'"></td></template>
+                  <td class="p-2 text-center tabular-nums" x-text="fmt(r.total)"></td>
+                  <td class="p-2"><button @click="waStatement(r.name)" class="text-emerald-600" title="مطالبة واتساب"><i class="fa-brands fa-whatsapp"></i></button></td>
+                </tr>
+              </template>
+              <tr x-show="!aging.length"><td colspan="7" class="p-4 text-center text-slate-400">لا توجد ديون مستحقة</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+

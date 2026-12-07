@@ -1,0 +1,47 @@
+    <!-- ===================== العملاء والموردين ===================== -->
+    <div x-show="currentTab === 'parties'" class="space-y-4">
+      <div class="flex gap-2">
+        <input type="text" x-model="partySearch" placeholder="بحث بالاسم أو الهاتف..." class="inp text-sm flex-1">
+        <button @click="openPartyModal()" class="px-4 bg-amber-600 text-white rounded-2xl font-black text-sm whitespace-nowrap"><i class="fa-solid fa-user-plus ml-1"></i> إضافة</button>
+      </div>
+      <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+        <template x-for="f in (limited ? [{v:'all',n:'الكل'},{v:'مورد',n:'موردين'},{v:'عميل',n:'عملاء'}] : [{v:'all',n:'الكل'},{v:'مورد',n:'موردين'},{v:'عميل',n:'عملاء'},{v:'debt',n:'عليهم رصيد'},{v:'credit',n:'لهم رصيد'}])">
+          <button @click="partyFilter = f.v" :class="partyFilter === f.v ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip flex-1 shadow-sm" x-text="f.n"></button>
+        </template>
+      </div>
+      <div x-show="!limited" class="grid grid-cols-2 gap-3">
+        <div class="bg-white p-4 rounded-2xl shadow-sm border-r-4 border-emerald-500">
+          <p class="text-[10px] font-black text-slate-400">مستحق لنا (عليهم)</p>
+          <p class="text-xl font-black text-emerald-600 tabular-nums" x-text="fmt(totalReceivable)"></p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl shadow-sm border-r-4 border-rose-500">
+          <p class="text-[10px] font-black text-slate-400">مستحق علينا (لهم)</p>
+          <p class="text-xl font-black text-rose-600 tabular-nums" x-text="fmt(totalPayable)"></p>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <template x-for="p in filteredParties" :key="p.Name">
+          <div class="bg-white p-4 rounded-2xl shadow-sm">
+            <div class="flex justify-between items-center">
+              <div>
+                <p class="font-black"><span x-text="p.Name"></span> <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500" x-text="p.Kind"></span></p>
+                <a x-show="p.Phone" :href="'tel:' + p.Phone" class="text-[11px] font-bold text-amber-700" x-text="p.Phone"></a>
+              </div>
+              <div x-show="!limited" class="text-left">
+                <p class="font-black tabular-nums" :class="p.balance > 0.001 ? 'text-emerald-600' : (p.balance < -0.001 ? 'text-rose-600' : 'text-slate-400')" x-text="fmt(Math.abs(p.balance)) + ' ج'"></p>
+                <p class="text-[10px] font-bold text-slate-400" x-text="p.balance > 0.001 ? 'عليه' : (p.balance < -0.001 ? 'له' : 'خالص')"></p>
+              </div>
+            </div>
+            <div class="flex gap-2 mt-3">
+              <button x-show="!limited" @click="openLedger('party', p.Name)" class="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-file-lines ml-1"></i> كشف حساب</button>
+              <button x-show="!limited" @click="waStatement(p.Name)" class="px-3 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[11px]" title="إرسال الكشف واتساب"><i class="fa-brands fa-whatsapp"></i></button>
+              <button @click="openPaymentModal(p.balance < 0 ? 'صرف' : 'قبض', p.Name, Math.abs(p.balance))" class="flex-1 py-2 bg-amber-50 text-amber-700 rounded-xl text-[11px] font-black"><i class="fa-solid fa-money-bill-transfer ml-1"></i> سداد</button>
+              <button x-show="p.ID" @click="openPartyModal(p)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px]"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="p.ID && isAdmin" @click="confirmDelete('deleteParty', p.ID, 'حذف ' + p.Name + ' من القائمة؟ (لن تُحذف حركاته)')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px]"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+        <p x-show="!filteredParties.length" class="text-center text-slate-400 font-bold py-8">لا توجد نتائج</p>
+      </div>
+    </div>
+

@@ -1,0 +1,60 @@
+<!-- ===================== نافذة العميل/المورد ===================== -->
+<div x-show="partyModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4" x-text="partyForm.ID ? 'تعديل البيانات' : 'إضافة عميل / مورد'"></h3>
+    <div class="space-y-3">
+      <div><label class="lbl">الاسم</label><input type="text" x-model="partyForm.Name" class="inp"></div>
+      <div><label class="lbl">الهاتف</label><input type="tel" x-model="partyForm.Phone" class="inp"></div>
+      <div><label class="lbl">النوع</label><select x-model="partyForm.Kind" class="inp"><option>مورد</option><option>عميل</option><option>مورد وعميل</option></select></div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="partyForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="partyModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveParty()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== كشف الحساب ===================== -->
+<div x-show="ledger.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] flex flex-col">
+    <div class="flex justify-between items-center mb-3">
+      <div>
+        <h3 class="font-black text-xl" x-text="ledgerTitle"></h3>
+        <p class="text-xs font-black text-amber-700" x-text="'الرصيد: ' + ledgerBalanceText(ledgerFinal)"></p>
+      </div>
+      <div class="flex gap-2">
+        <button @click="printLedger()" class="p-2 bg-slate-100 rounded-xl text-slate-600"><i class="fa-solid fa-print"></i></button>
+        <button @click="ledger.show = false" class="p-2 text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="overflow-auto custom-scrollbar flex-1">
+      <table class="w-full text-xs">
+        <thead class="bg-slate-50 text-slate-500 sticky top-0">
+          <tr><th class="p-2 text-right">التاريخ</th><th class="p-2 text-right">البيان</th><th class="p-2" x-text="ledgerCols[0]"></th><th class="p-2" x-text="ledgerCols[1]"></th><th class="p-2">الرصيد</th><th x-show="isAdmin" class="p-2"></th></tr>
+        </thead>
+        <tbody>
+          <template x-for="(r, i) in ledgerRows" :key="i">
+            <tr class="border-t font-bold">
+              <td class="p-2 whitespace-nowrap" x-text="r.opening ? '—' : fmtDate(r.date)"></td>
+              <td class="p-2" x-text="r.desc"></td>
+              <td class="p-2 text-center text-emerald-600" x-text="r.a ? fmt(r.a) : ''"></td>
+              <td class="p-2 text-center text-rose-600" x-text="r.b ? fmt(r.b) : ''"></td>
+              <td class="p-2 text-center tabular-nums whitespace-nowrap" x-text="ledgerBalanceText(r.balance)"></td>
+              <td x-show="isAdmin" class="p-2 whitespace-nowrap">
+                <template x-if="r.ref">
+                  <span class="flex gap-2">
+                    <button @click="openEdit(r.ref)" class="text-slate-400 hover:text-amber-600"><i class="fa-solid fa-pen"></i></button>
+                    <button @click="confirmDelete(deleteActionOf(r.ref.type), r.ref.rec.ID, 'حذف هذه الحركة؟')" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+                  </span>
+                </template>
+              </td>
+            </tr>
+          </template>
+          <tr x-show="!ledgerRows.length"><td colspan="6" class="p-4 text-center text-slate-400">لا توجد حركات</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+

@@ -1,0 +1,124 @@
+<!-- ===================== نافذة تحويل نقدية ===================== -->
+<div x-show="ctModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4" x-text="ctForm.ID ? 'تعديل تحويل' : 'تحويل بين الخزائن'"></h3>
+    <div class="space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="lbl">من خزنة</label>
+          <select x-model="ctForm.From_Cashbox" class="inp text-sm"><template x-for="c in cashboxes" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template></select>
+        </div>
+        <div>
+          <label class="lbl">إلى خزنة</label>
+          <select x-model="ctForm.To_Cashbox" class="inp text-sm">
+            <option value="">-- اختر --</option>
+            <template x-for="c in cashboxes.filter(x => x.ID !== ctForm.From_Cashbox)" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template>
+          </select>
+        </div>
+      </div>
+      <p x-show="isAdmin && ctForm.From_Cashbox" class="text-[11px] font-black text-slate-500" x-text="'رصيد الخزنة المحوِّلة: ' + fmt(cashboxBalance(ctForm.From_Cashbox))"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="ctForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="ctForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="ctForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="ctModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveCashTransfer()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black" x-text="ctForm.ID ? 'حفظ التعديل' : 'تحويل'"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة السلفة ===================== -->
+<div x-show="advModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-1" x-text="(advForm.ID ? 'تعديل: ' : '') + (advForm.Type === 'صرف' ? 'صرف سلفة (عهدة)' : 'رد سلفة')"></h3>
+    <p class="text-[11px] font-bold text-slate-400 mb-4" x-text="advForm.Type === 'صرف' ? 'المبلغ يخرج من الخزنة ويصبح التزاماً على المستلم' : 'المحاسب يرجع المتبقي من السلفة للخزنة'"></p>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button x-show="isAdmin" @click="advForm.Type = 'صرف'" :class="advForm.Type === 'صرف' ? 'bg-amber-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">صرف</button>
+        <button @click="advForm.Type = 'رد'" :class="advForm.Type === 'رد' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">رد</button>
+      </div>
+      <div><label class="lbl">المحاسب / المستلم</label><input type="text" x-model="advForm.Holder" list="holdersList" class="inp"></div>
+      <p x-show="advForm.Holder" class="text-[11px] font-black text-slate-500" x-text="'الرصيد الحالي: ' + holderText(holderBalance(advForm.Holder))"></p>
+      <div>
+        <label class="lbl" x-text="advForm.Type === 'صرف' ? 'من خزنة' : 'إلى خزنة'"></label>
+        <select x-model="advForm.Cashbox_ID" class="inp"><template x-for="c in cashboxes" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template></select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="advForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="advForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">الغرض / ملاحظات</label><input type="text" x-model="advForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="advModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveAdvance()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة السند ===================== -->
+<div x-show="payModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-1" x-text="(payForm.ID ? 'تعديل: ' : '') + (payForm.Type === 'قبض' ? 'سند قبض (استلام نقدية)' : 'سند صرف (دفع نقدية)')"></h3>
+    <p class="text-[11px] font-bold text-slate-400 mb-4" x-text="payForm.Type === 'قبض' ? 'استلام مبلغ من عميل/مورد' : 'دفع مبلغ لمورد/عميل'"></p>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button @click="setPayType('قبض')" :class="payForm.Type === 'قبض' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">قبض</button>
+        <button @click="setPayType('صرف')" :class="payForm.Type === 'صرف' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">صرف</button>
+      </div>
+      <div><label class="lbl">الاسم</label><input type="text" x-model="payForm.Party" list="partiesList" class="inp"></div>
+      <p x-show="payForm.Party" class="text-[11px] font-black text-slate-500" x-text="'الرصيد الحالي: ' + balanceText(partyBalance(payForm.Party))"></p>
+      <div>
+        <label class="lbl" x-text="payForm.Type === 'قبض' ? 'الاستلام في' : 'الدفع من'"></label>
+        <select x-model="payForm.Source" class="inp"><template x-for="o in moneyOptions(payForm.Type === 'صرف')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="payForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="payForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="payForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="payModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="savePayment()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة المصروف ===================== -->
+<div x-show="expModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto">
+    <h3 class="font-black text-xl mb-4" x-text="expForm.ID ? 'تعديل مصروف' : 'تسجيل مصروف'"></h3>
+    <div class="space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التصنيف</label><input type="text" x-model="expForm.Category" list="expCatList" placeholder="نقل، كهرباء، إيجار..." class="inp"></div>
+        <div><label class="lbl">البيان (اختياري)</label><input type="text" x-model="expForm.Description" placeholder="تفاصيل المصروف" class="inp"></div>
+      </div>
+      <div>
+        <label class="lbl">الدفع من</label>
+        <select x-model="expForm.Source" class="inp"><template x-for="o in moneyOptions(true)" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+        <p x-show="String(expForm.Source).startsWith('ADV:')" class="text-[10px] font-black text-amber-700 mt-1">سيُخصم من سلفة المحاسب (تسوية للالتزام) ولن يؤثر على الخزائن</p>
+      </div>
+      <div x-show="String(expForm.Source).startsWith('ADV:')">
+        <label class="lbl">يُحمّل على مخزن</label>
+        <select x-model="expForm.Warehouse_ID" class="inp">
+          <option value="">عام (غير مرتبط بمخزن)</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="expForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="expForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="expForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="expModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveExpense()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+

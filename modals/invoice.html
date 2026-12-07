@@ -1,0 +1,167 @@
+<!-- ===================== نافذة الفاتورة (شراء / بيع متعددة الأصناف) ===================== -->
+<div x-show="invModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] overflow-y-auto custom-scrollbar">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-black text-xl" :class="invForm.Type === 'شراء' ? 'text-emerald-700' : 'text-blue-700'" x-text="(invForm.ID ? 'تعديل فاتورة ' : 'فاتورة ') + invForm.Type"></h3>
+      <button @click="invModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button @click="setInvType('شراء')" :class="invForm.Type === 'شراء' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">شراء</button>
+        <button @click="setInvType('بيع')" :class="invForm.Type === 'بيع' ? 'bg-blue-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">بيع</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="lbl">المخزن</label>
+          <select x-model="invForm.Warehouse_ID" @change="onInvWarehouseChange()" class="inp">
+            <template x-for="w in myWarehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" x-text="invForm.Type === 'شراء' ? 'المورد' : 'العميل'"></label>
+          <input type="text" x-model="invForm.Party" list="partiesList" :placeholder="invForm.Type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي'" class="inp">
+        </div>
+        <div><label class="lbl">رقم العربية</label><input type="text" x-model="invForm.Truck_No" placeholder="اختياري" class="inp"></div>
+        <div><label class="lbl">السواق</label><input type="text" x-model="invForm.Driver" placeholder="اختياري" class="inp"></div>
+      </div>
+
+      <template x-for="(l, i) in invForm.lines" :key="l.key">
+        <div class="p-3 bg-slate-50 rounded-2xl space-y-2 border border-slate-200">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-black text-slate-500" x-text="'الصنف ' + (i + 1)"></span>
+            <button x-show="invForm.lines.length > 1" @click="invForm.lines.splice(i, 1)" class="text-[11px] font-black text-rose-600"><i class="fa-solid fa-xmark ml-1"></i> حذف السطر</button>
+          </div>
+          <select x-model="l.Material_ID" @change="l.Pack_Name = ''; onLineMaterial(l)" class="inp bg-white">
+            <option value="">-- اختر الصنف --</option>
+            <template x-for="m in sortedMaterials" :key="m.ID"><option :value="m.ID" x-text="(m.Category ? m.Category + ' / ' : '') + m.Name + ' (متاح: ' + fmt(stockIn(m.ID, invForm.Warehouse_ID)) + ' ' + m.Unit + ')'"></option></template>
+          </select>
+          <div x-show="lineMat(l) && packs(lineMat(l)).length">
+            <select x-model="l.Pack_Name" @change="onLineMaterial(l)" class="inp bg-white">
+              <option value="" x-text="'بالـ' + (lineMat(l) ? lineMat(l).Unit : '')"></option>
+              <template x-for="p in packs(lineMat(l))" :key="p.Name"><option :value="p.Name" x-text="'بالـ' + p.Name + ' (' + fmt(p.Factor) + ' ' + unitOf(l.Material_ID) + ')'"></option></template>
+            </select>
+          </div>
+          <label x-show="!l.Pack_Name" class="flex items-center gap-2 cursor-pointer text-xs font-black"><input type="checkbox" x-model="l.useScale" class="w-4 h-4 accent-amber-600"> وزن بالميزان (قائم - فارغ)</label>
+          <div x-show="l.useScale && !l.Pack_Name" class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">الوزن القائم</label><input type="number" step="any" x-model="l.Gross" class="inp bg-white"></div>
+            <div><label class="lbl">وزن الفارغ</label><input type="number" step="any" x-model="l.Tare" class="inp bg-white"></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 items-end">
+            <div>
+              <label class="lbl" x-text="'الكمية (' + lineUnitName(l) + ')'"></label>
+              <input type="number" step="any" :value="lineUnits(l)" @input="l.Qty = $event.target.value" :readonly="l.useScale && !l.Pack_Name" :class="l.useScale && !l.Pack_Name ? 'opacity-60' : ''" class="inp bg-white">
+            </div>
+            <div><label class="lbl" x-text="'سعر ال' + lineUnitName(l)"></label><input type="number" step="any" x-model="l.Unit_Price" class="inp bg-white"></div>
+            <div class="text-left pb-2"><p class="lbl">القيمة</p><p class="font-black tabular-nums" x-text="fmt(lineTotal(l))"></p></div>
+          </div>
+          <p x-show="l.Pack_Name && lineBase(l) > 0" class="text-[11px] font-black text-amber-700" x-text="'= ' + fmt(lineBase(l)) + ' ' + (lineMat(l) ? lineMat(l).Unit : '')"></p>
+        </div>
+      </template>
+      <button @click="invForm.lines.push(newLine())" class="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-2xl font-black text-sm text-slate-500"><i class="fa-solid fa-plus ml-1"></i> إضافة صنف آخر</button>
+
+      <template x-for="msg in invShortages" :key="msg"><p class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation ml-1"></i><span x-text="msg"></span></p></template>
+      <div class="p-4 bg-slate-900 text-white rounded-2xl flex justify-between items-center">
+        <span class="font-black text-sm" x-text="'إجمالي الفاتورة (' + invForm.lines.length + ' صنف)'"></span>
+        <span class="font-black text-2xl tabular-nums" x-text="fmt(invTotal) + ' ج'"></span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المدفوع (فارغ = كامل المبلغ)</label><input type="number" step="any" x-model="invForm.Paid" :placeholder="fmt(invTotal)" class="inp"></div>
+        <div>
+          <label class="lbl" x-text="invForm.Type === 'شراء' ? 'الدفع من' : 'الاستلام في'"></label>
+          <select x-model="invForm.Source" class="inp">
+            <template x-for="o in moneyOptions(invForm.Type === 'شراء')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template>
+          </select>
+        </div>
+      </div>
+      <p x-show="invForm.Paid !== '' && invTotal - num(invForm.Paid) > 0" class="text-xs font-black text-amber-700" x-text="'المتبقي آجل: ' + fmt(invTotal - num(invForm.Paid)) + ' ج'"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="invForm.Date" class="inp"></div>
+        <div><label class="lbl">ملاحظات</label><input type="text" x-model="invForm.Notes" class="inp"></div>
+      </div>
+      <div class="p-3 bg-slate-50 rounded-2xl space-y-2">
+        <label class="text-xs font-black text-slate-600 flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-camera"></i> <span x-text="isOffline ? 'صور العربية / البضاعة (تُحفظ على الجهاز)' : 'صور العربية / البضاعة (تُحفظ أونلاين)'"></span>
+          <input type="file" accept="image/*" capture="environment" multiple @change="addPhotos($event)" class="hidden">
+          <span class="mini bg-white border">إضافة صورة</span>
+        </label>
+        <div x-show="invForm.Photos.length || invForm.newPhotos.length" class="flex gap-2 flex-wrap">
+          <template x-for="(pid, i) in invForm.Photos" :key="pid"><div class="relative"><img :src="photoThumb(pid)" alt="" class="w-16 h-16 object-cover rounded-xl bg-slate-200"><button @click="invForm.Photos.splice(i, 1)" class="absolute -top-1 -left-1 w-5 h-5 bg-rose-600 text-white rounded-full text-[10px]">×</button></div></template>
+          <template x-for="(src, i) in invForm.newPhotos" :key="i"><div class="relative"><img :src="src" alt="" class="w-16 h-16 object-cover rounded-xl"><button @click="invForm.newPhotos.splice(i, 1)" class="absolute -top-1 -left-1 w-5 h-5 bg-rose-600 text-white rounded-full text-[10px]">×</button></div></template>
+        </div>
+      </div>
+      <button @click="saveInvoice()" class="w-full py-4 text-white rounded-2xl font-black text-lg" :class="invForm.Type === 'شراء' ? 'bg-emerald-600' : 'bg-blue-600'" x-text="invForm.ID ? 'حفظ التعديل' : 'حفظ الفاتورة'"></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة نقل / هالك / جرد ===================== -->
+<div x-show="moveModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-black text-xl" x-text="(moveForm.ID ? 'تعديل: ' : '') + (moveForm.Type === 'نقل' ? 'نقل بين المخازن' : (moveForm.Type === 'هالك' ? 'تسجيل هالك' : 'جرد وتسوية رصيد'))"></h3>
+      <button @click="moveModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button @click="moveForm.Type = 'نقل'" :class="moveForm.Type === 'نقل' ? 'bg-violet-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">نقل</button>
+        <button @click="moveForm.Type = 'هالك'" :class="moveForm.Type === 'هالك' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">هالك</button>
+        <button x-show="isAdmin" @click="moveForm.Type = 'جرد'; moveForm.Pack_Name = ''" :class="moveForm.Type === 'جرد' ? 'bg-slate-800 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">جرد</button>
+      </div>
+      <div>
+        <label class="lbl">الصنف</label>
+        <select x-model="moveForm.Material_ID" @change="moveForm.Pack_Name = ''" class="inp">
+          <option value="">-- اختر الصنف --</option>
+          <template x-for="m in sortedMaterials" :key="m.ID"><option :value="m.ID" x-text="(m.Category ? m.Category + ' / ' : '') + m.Name"></option></template>
+        </select>
+      </div>
+      <div class="grid gap-2" :class="moveForm.Type === 'نقل' ? 'grid-cols-2' : 'grid-cols-1'">
+        <div>
+          <label class="lbl" x-text="moveForm.Type === 'نقل' ? 'من مخزن' : 'المخزن'"></label>
+          <select x-model="moveForm.From_Warehouse" class="inp">
+            <template x-for="w in myWarehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
+        </div>
+        <div x-show="moveForm.Type === 'نقل'">
+          <label class="lbl">إلى مخزن</label>
+          <select x-model="moveForm.To_Warehouse" class="inp">
+            <option value="">-- اختر --</option>
+            <template x-for="w in warehouses.filter(x => x.ID !== moveForm.From_Warehouse)" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+          </select>
+        </div>
+      </div>
+      <div x-show="moveForm.Type !== 'جرد' && moveMat && packs(moveMat).length">
+        <label class="lbl">الوحدة</label>
+        <select x-model="moveForm.Pack_Name" class="inp">
+          <option value="" x-text="moveMat ? moveMat.Unit : ''"></option>
+          <template x-for="p in packs(moveMat)" :key="p.Name"><option :value="p.Name" x-text="p.Name + ' (' + fmt(p.Factor) + ' ' + unitOf(moveForm.Material_ID) + ')'"></option></template>
+        </select>
+      </div>
+      <p x-show="moveForm.Material_ID" class="text-xs font-black text-slate-500" x-text="'الرصيد الدفتري في ' + whName(moveForm.From_Warehouse) + ': ' + fmt(moveAvailable) + ' ' + unitOf(moveForm.Material_ID) + (moveMat && packs(moveMat).length ? ' = ' + packText(moveMat, moveAvailable) : '')"></p>
+
+      <template x-if="moveForm.Type === 'نقل'">
+        <div class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl" x-text="'المرسل (' + moveUnitName + ')'"></label><input type="number" step="any" x-model="moveForm.Qty_Sent" class="inp"></div>
+            <div><label class="lbl" x-text="'المستلم (' + moveUnitName + ') - فارغ = نفس المرسل'"></label><input type="number" step="any" x-model="moveForm.Qty_Received" :placeholder="moveForm.Qty_Sent" class="inp"></div>
+          </div>
+          <p x-show="moveWaste > 0" class="p-3 bg-rose-50 rounded-xl text-xs font-black text-rose-700" x-text="'هالك النقل: ' + fmt(moveWaste * moveFactor) + ' ' + unitOf(moveForm.Material_ID) + (isAdmin ? ' (قيمته ' + fmt(moveWaste * moveFactor * matAvg(moveForm.Material_ID)) + ' ج)' : '')"></p>
+        </div>
+      </template>
+      <template x-if="moveForm.Type === 'هالك'">
+        <div><label class="lbl" x-text="'كمية الهالك (' + moveUnitName + ')'"></label><input type="number" step="any" x-model="moveForm.Waste_Qty" class="inp"></div>
+      </template>
+      <template x-if="moveForm.Type === 'جرد'">
+        <div class="space-y-2">
+          <div><label class="lbl" x-text="'الرصيد الفعلي بعد الوزن (' + unitOf(moveForm.Material_ID) + ')'"></label><input type="number" step="any" x-model="moveForm.Actual_Qty" class="inp"></div>
+          <p x-show="moveForm.Actual_Qty !== ''" class="p-3 rounded-xl text-xs font-black" :class="moveAvailable - num(moveForm.Actual_Qty) > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'"
+             x-text="(moveAvailable - num(moveForm.Actual_Qty) > 0 ? 'عجز: ' : 'زيادة: ') + fmt(Math.abs(moveAvailable - num(moveForm.Actual_Qty)))"></p>
+        </div>
+      </template>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="moveForm.Date" class="inp"></div>
+        <div><label class="lbl" x-text="moveForm.Type === 'نقل' ? 'ملاحظات (رقم العربية...)' : 'السبب'"></label><input type="text" x-model="moveForm.Notes" class="inp"></div>
+      </div>
+      <button @click="saveMove()" class="w-full py-4 text-white rounded-2xl font-black text-lg" :class="moveForm.Type === 'نقل' ? 'bg-violet-600' : (moveForm.Type === 'هالك' ? 'bg-rose-600' : 'bg-slate-800')" x-text="moveForm.ID ? 'حفظ التعديل' : 'حفظ'"></button>
+    </div>
+  </div>
+</div>
+

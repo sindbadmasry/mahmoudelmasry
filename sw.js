@@ -1,11 +1,12 @@
 // Service Worker - مخزن الخردة
 // الشبكة أولاً للصفحة (حتى تظهر التحديثات فوراً) مع الرجوع للكاش عند انقطاع الإنترنت.
 // طلبات Google Apps Script لا تُخزن أبداً.
-const CACHE_NAME = 'scrap-v6';
+const CACHE_NAME = 'scrap-v7';
 const PRECACHE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png',
   './app.css', './config.js', './engine.js', './Code.gs', './vendor/alpine.min.js', './vendor/cairo/cairo.css', './vendor/fontawesome/css/all.min.css',
   './vendor/fontawesome/webfonts/fa-solid-900.woff2', './vendor/fontawesome/webfonts/fa-brands-400.woff2',
-  './vendor/cairo/cairo-arabic-400-normal.woff2', './vendor/cairo/cairo-arabic-700-normal.woff2', './vendor/cairo/cairo-arabic-900-normal.woff2'];
+  './vendor/cairo/cairo-arabic-400-normal.woff2', './vendor/cairo/cairo-arabic-700-normal.woff2', './vendor/cairo/cairo-arabic-900-normal.woff2',
+  './js/backup.js', './js/companies.js', './js/core.js', './js/data.js', './js/forms.js', './js/loader.js', './js/print.js', './js/reports.js', './js/sw-register.js', './css/style.css', './screens/cash.html', './screens/exp.html', './screens/home.html', './screens/moves.html', './screens/parties.html', './screens/reports.html', './screens/settings.html', './screens/start.html', './screens/stock.html', './modals/admin.html', './modals/cash.html', './modals/company.html', './modals/invoice.html', './modals/items.html', './modals/parties.html', './modals/periods.html', './modals/prices.html', './modals/workers.html'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));

@@ -1,0 +1,96 @@
+    <!-- ===================== المخزن ===================== -->
+    <div x-show="currentTab === 'stock'" class="space-y-4">
+      <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+        <button @click="stockWh = ''" :class="stockWh === '' ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip shadow-sm">كل المخازن</button>
+        <template x-for="w in warehouses" :key="w.ID">
+          <button @click="stockWh = w.ID" :class="stockWh === w.ID ? 'bg-amber-600 text-white' : 'bg-white text-slate-600'" class="chip shadow-sm" x-text="w.Name"></button>
+        </template>
+      </div>
+      <div x-show="matCategories.length" class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+        <button @click="stockCat = ''" :class="stockCat === '' ? 'bg-slate-800 text-white' : 'bg-white text-slate-600'" class="chip shadow-sm">كل التصنيفات</button>
+        <template x-for="c in matCategories" :key="c">
+          <button @click="stockCat = c" :class="stockCat === c ? 'bg-slate-800 text-white' : 'bg-white text-slate-600'" class="chip shadow-sm" x-text="c"></button>
+        </template>
+      </div>
+      <div class="flex gap-2">
+        <input type="text" x-model="matSearch" placeholder="بحث عن صنف..." class="inp text-sm flex-1">
+        <button x-show="isAdmin" @click="openMaterialModal()" class="px-4 bg-amber-600 text-white rounded-2xl font-black text-sm whitespace-nowrap"><i class="fa-solid fa-plus ml-1"></i> صنف</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button @click="openMoveModal('نقل')" class="p-2 bg-violet-50 text-violet-700 rounded-xl font-black text-xs"><i class="fa-solid fa-dolly ml-1"></i> نقل</button>
+        <button @click="openMoveModal('هالك')" class="p-2 bg-rose-50 text-rose-700 rounded-xl font-black text-xs"><i class="fa-solid fa-dumpster-fire ml-1"></i> هالك</button>
+        <button x-show="isAdmin" @click="openMoveModal('جرد')" class="p-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs"><i class="fa-solid fa-clipboard-check ml-1"></i> جرد</button>
+      </div>
+      <button x-show="isAdmin" @click="openPriceBoard()" class="w-full p-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-tags ml-1"></i> لوحة أسعار اليوم</button>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white p-4 rounded-2xl shadow-sm">
+          <p class="text-[10px] font-black text-slate-400">عدد الأصناف</p>
+          <p class="text-xl font-black" x-text="filteredMaterials.length"></p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl shadow-sm" x-show="isAdmin">
+          <p class="text-[10px] font-black text-slate-400" x-text="'قيمة المخزون' + (stockWh ? ' - ' + whName(stockWh) : '')"></p>
+          <p class="text-xl font-black text-amber-600 tabular-nums" x-text="fmt(stockValue(stockWh))"></p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <template x-for="m in filteredMaterials" :key="m.ID">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border-2" :class="isLow(m) ? 'border-rose-200' : 'border-transparent'">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <p class="font-black text-lg"><span x-text="m.Name"></span> <span x-show="m.Category" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 align-middle" x-text="m.Category"></span></p>
+                <p class="text-[11px] font-bold text-slate-400">
+                  شراء: <span class="text-emerald-600" x-text="fmt(m.Buy_Price)"></span> |
+                  بيع: <span class="text-blue-600" x-text="fmt(m.Sell_Price)"></span>
+                  <span x-text="' / ' + m.Unit"></span>
+                </p>
+                <template x-for="p in packs(m)" :key="p.Name">
+                  <p class="text-[10px] font-bold text-slate-400" x-text="p.Name + ' (' + fmt(p.Factor) + ' ' + m.Unit + '): بيع ' + fmt(p.Sell_Price) + (num(p.Buy_Price) ? ' / شراء ' + fmt(p.Buy_Price) : '')"></p>
+                </template>
+                <p x-show="isAdmin" class="text-[10px] font-bold text-slate-400" x-text="'متوسط التكلفة: ' + fmt(m.Avg_Cost) + ' / ' + m.Unit"></p>
+              </div>
+              <div class="text-left">
+                <p class="text-2xl font-black tabular-nums" :class="matQty(m) <= 0 ? 'text-rose-600' : 'text-slate-800'" x-text="fmt(matQty(m))"></p>
+                <p class="text-[10px] font-bold text-slate-400" x-text="m.Unit"></p>
+                <p x-show="packs(m).length" class="text-[10px] font-black text-amber-700 whitespace-nowrap" x-text="packText(m, matQty(m))"></p>
+              </div>
+            </div>
+            <div x-show="!stockWh && warehouses.length > 1" class="flex flex-wrap gap-1 mt-2">
+              <template x-for="s in stockBreakdown(m.ID)" :key="s.wh">
+                <span class="text-[10px] font-black px-2 py-0.5 bg-slate-100 rounded-full" x-text="whName(s.wh) + ': ' + fmt(s.qty)"></span>
+              </template>
+            </div>
+            <p x-show="isLow(m)" class="text-[10px] font-black text-rose-600 mt-1"><i class="fa-solid fa-triangle-exclamation"></i> أقل من الحد الأدنى</p>
+            <div class="flex gap-2 mt-3">
+              <button @click="openTxModal('شراء', m)" class="flex-1 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[11px] font-black">شراء</button>
+              <button @click="openTxModal('بيع', m)" class="flex-1 py-2 bg-blue-50 text-blue-700 rounded-xl text-[11px] font-black">بيع</button>
+              <button @click="openMoveModal('نقل', m)" class="flex-1 py-2 bg-violet-50 text-violet-700 rounded-xl text-[11px] font-black">نقل</button>
+              <button x-show="isAdmin" @click="openPriceHistory(m)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-black" title="سجل الأسعار"><i class="fa-solid fa-chart-line"></i></button>
+              <button x-show="isAdmin" @click="openMaterialModal(m)" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-black"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="isAdmin" @click="confirmDelete('deleteMaterial', m.ID, 'حذف الصنف ' + m.Name + '؟')" class="px-3 py-2 bg-rose-50 text-rose-600 rounded-xl text-[11px] font-black"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+      </div>
+      <p x-show="!filteredMaterials.length" class="text-center text-slate-400 font-bold py-8">لا توجد أصناف. <span x-show="isAdmin">أضف أول صنف (نحاس، حديد، ألومنيوم...)</span></p>
+
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <p class="font-black"><i class="fa-solid fa-warehouse ml-1 text-amber-600"></i> المخازن</p>
+          <button x-show="isAdmin" @click="openWarehouseModal()" class="px-3 py-2 bg-amber-600 text-white rounded-xl font-black text-xs"><i class="fa-solid fa-plus ml-1"></i> مخزن جديد</button>
+        </div>
+        <template x-for="w in warehouses" :key="w.ID">
+          <div class="p-3 bg-slate-50 rounded-2xl flex justify-between items-center">
+            <div>
+              <p class="font-black text-sm" x-text="w.Name"></p>
+              <p class="text-[10px] font-bold text-slate-400" x-text="(w.Location ? w.Location + ' - ' : '') + (w.Cashbox_ID ? cbName(w.Cashbox_ID) : 'بدون خزنة')"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span x-show="isAdmin" class="text-xs font-black text-amber-700 tabular-nums" x-text="fmt(stockValue(w.ID)) + ' ج'"></span>
+              <button x-show="isAdmin" @click="openWarehouseModal(w)" class="p-2 text-slate-400"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="isAdmin" @click="confirmDelete('deleteWarehouse', w.ID, 'حذف ' + w.Name + '؟')" class="p-2 text-rose-400"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+

@@ -1,0 +1,52 @@
+<!-- ===================== لوحة أسعار اليوم ===================== -->
+<div x-show="priceBoard.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-black text-xl"><i class="fa-solid fa-tags ml-1 text-amber-600"></i> أسعار اليوم</h3>
+      <button @click="priceBoard.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <label class="flex items-center gap-2 text-xs font-black mb-2"><input type="checkbox" x-model="priceBoard.scalePacks" class="w-4 h-4 accent-amber-600"> تعديل أسعار العبوات بنفس نسبة التغيير</label>
+    <div class="overflow-auto custom-scrollbar flex-1">
+      <table class="w-full text-xs">
+        <thead class="bg-slate-50 text-slate-500 sticky top-0"><tr><th class="p-2 text-right">الصنف</th><th class="p-2">شراء</th><th class="p-2">بيع</th><th class="p-2">التغيير</th></tr></thead>
+        <tbody>
+          <template x-for="r in priceBoard.rows" :key="r.id">
+            <tr class="border-t font-bold" :class="(num(r.buy) !== r.oldBuy || num(r.sell) !== r.oldSell) ? 'bg-amber-50' : ''">
+              <td class="p-2"><span x-text="r.name"></span><p class="text-[10px] text-slate-400" x-text="'/ ' + r.unit"></p></td>
+              <td class="p-1"><input type="number" step="any" x-model="r.buy" class="w-24 inp inp-sm text-center"></td>
+              <td class="p-1"><input type="number" step="any" x-model="r.sell" class="w-24 inp inp-sm text-center"></td>
+              <td class="p-2 text-center text-[10px]" :class="r.change > 0 ? 'text-emerald-700' : (r.change < 0 ? 'text-rose-600' : 'text-slate-400')" x-text="r.change ? (r.change > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(r.change)) : '—'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-[10px] font-bold text-slate-400 mt-2">"التغيير" = فرق سعر البيع عن آخر تعديل مسجّل.</p>
+    <button @click="savePriceBoard()" class="w-full mt-2 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ الأسعار المعدّلة</button>
+  </div>
+</div>
+
+<!-- ===================== سجل أسعار صنف ===================== -->
+<div x-show="priceHist.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] overflow-y-auto custom-scrollbar viz">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-black text-xl" x-text="'سجل أسعار: ' + (materialById(priceHist.id) ? materialById(priceHist.id).Name : '')"></h3>
+      <button @click="priceHist.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex gap-4 text-[11px] font-bold text-slate-600 mb-1">
+      <template x-for="s in priceSeries.series" :key="s.name"><span class="flex items-center gap-1"><span class="inline-block w-3 rounded" :style="'background:' + s.color + ';height:3px'"></span><span x-text="s.name"></span></span></template>
+    </div>
+    <div class="relative" @pointermove="chartMove($event, 'price', priceSeries.labels.length)" @pointerleave="hover.price = null">
+      <div x-html="lineChart('price', priceSeries)"></div>
+      <div x-show="hover.price !== null && priceSeries.labels[hover.price] !== undefined" class="absolute top-0 bg-white border shadow-lg rounded-xl px-3 py-2 text-[11px] pointer-events-none whitespace-nowrap" :style="tipStyle('price', priceSeries.labels.length)">
+        <p class="font-black text-slate-500" x-text="priceSeries.labels[hover.price]"></p>
+        <template x-for="s in priceSeries.series" :key="s.name"><p><b class="tabular-nums" x-text="fmt(s.values[hover.price])"></b> <span class="text-slate-500" x-text="s.name"></span></p></template>
+      </div>
+    </div>
+    <table class="w-full text-xs mt-3">
+      <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">التاريخ</th><th class="p-2">شراء</th><th class="p-2">بيع</th><th class="p-2">بواسطة</th></tr></thead>
+      <tbody><template x-for="r in priceRows.slice().reverse()" :key="r.ID"><tr class="border-t font-bold"><td class="p-2" x-text="fmtDate(r.Date, true)"></td><td class="p-2 text-center" x-text="fmt(r.Buy_Price)"></td><td class="p-2 text-center" x-text="fmt(r.Sell_Price)"></td><td class="p-2 text-center text-slate-400" x-text="r.User"></td></tr></template></tbody>
+    </table>
+  </div>
+</div>
+

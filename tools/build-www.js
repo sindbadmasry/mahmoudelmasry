@@ -5,5 +5,5 @@ const files = ['index.html', 'app.css', 'config.js', 'engine.js', 'Code.gs', 'ma
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 files.forEach(f => fs.copyFileSync(path.join(root, f), path.join(out, f)));
-fs.cpSync(path.join(root, 'vendor'), path.join(out, 'vendor'), { recursive: true });
+['vendor', 'js', 'css', 'screens', 'modals'].forEach(d => fs.cpSync(path.join(root, d), path.join(out, d), { recursive: true }));
 console.log('www ready:', fs.readdirSync(out).join(', '));
