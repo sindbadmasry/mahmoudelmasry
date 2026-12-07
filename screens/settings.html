@@ -4,7 +4,7 @@
         <div class="flex justify-between items-center">
           <div>
             <p class="font-black"><i class="fa-solid fa-building ml-1 text-amber-600"></i> <span x-text="company ? company.name : ''"></span></p>
-            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : 'نظام أونلاين'"></p>
+            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : isCloud ? 'نظام أونلاين — Firebase (تحديث لحظي)' : 'نظام أونلاين — Google Sheets'"></p>
           </div>
           <button @click="logout(); coScreen = true" class="mini bg-slate-100 text-slate-700">تبديل / إضافة شركة</button>
         </div>
@@ -12,7 +12,18 @@
         <p x-show="isOffline" class="text-[10px] font-bold text-slate-400">لنقل الشركة لنظام أونلاين لاحقاً: خذ نسخة احتياطية من هنا، ثم أنشئ شركة أونلاين واسترجع النسخة فيها.</p>
       </div>
 
-      <div x-show="!isOffline" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+      <!-- لوحة صاحب التطبيق (Firebase) -->
+      <div x-show="isCloud && ownerList" class="bg-white p-5 rounded-3xl shadow-sm space-y-2">
+        <p class="font-black"><i class="fa-solid fa-crown ml-1 text-amber-600"></i> كل الشركات (صاحب التطبيق)</p>
+        <template x-for="co in (ownerList || [])" :key="co.id">
+          <div class="flex justify-between items-center p-2 bg-slate-50 rounded-xl text-[11px] font-bold">
+            <span><span x-text="co.name"></span> <span class="text-slate-400" x-text="fmtDate(co.createdAt)"></span></span>
+            <button @click="toggleBlocked(co)" class="mini" :class="co.blocked ? 'bg-emerald-600 text-white' : 'bg-white text-rose-600'" x-text="co.blocked ? 'تفعيل' : 'إيقاف'"></button>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="!isOffline && !isCloud" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
         <p class="font-black"><i class="fa-solid fa-link ml-1 text-amber-600"></i> رابط الشركة</p>
         <p class="text-[11px] font-bold text-slate-400">رابط الـ Web App الخاص بالسكريبت (ينتهي بـ /exec). يُحفظ على هذا الجهاز فقط.</p>
         <input type="url" x-model="apiForm.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">

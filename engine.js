@@ -146,8 +146,9 @@
 
   /* ---------- المحرك ---------- */
   class LocalEngine {
-    constructor(companyId) {
+    constructor(companyId, opts) {
       this.cid = companyId;
+      this.opts = opts || {};
       this.sheets = {};
       this.order = [];
       this.props = {};
@@ -166,13 +167,25 @@
         this.order.push(this.sheets[name]);
       });
       this.props = (await idb('meta', 'readonly', s => s.get(this.cid + ':props'))) || {};
+      await this.loadCode();
+      return this;
+    }
+
+    async loadCode() {
       const code = await backendCode();
       const shims = this.shims();
       const names = Object.keys(shims);
       // eslint-disable-next-line no-new-func
-      const factory = new Function(...names, code + '\n;return { doPost: doPost, exportAll: exportAll_, setup: setup_, reset: resetCache_ };');
+      const factory = new Function(...names, code + '\n;return { doPost: doPost, exportAll: exportAll_, setup: setup_, reset: resetCache_, makeToken: makeToken_, SHEETS: SHEETS, PERIOD_SHEETS: PERIOD_SHEETS };');
       this.api = factory(...names.map(n => shims[n]));
-      return this;
+    }
+
+    /** يستبدل كل الجداول (يستخدمه محرك Firebase قبل كل عملية) */
+    setSheets(map) {
+      this.sheets = {}; this.order = [];
+      Object.keys(map).forEach(n => { const s = new Sheet(n, map[n], this); this.sheets[n] = s; this.order.push(s); });
+      this.dirty.clear();
+      if (this.api) this.api.reset();
     }
 
     shims() {
@@ -283,9 +296,13 @@
   /* ---------- أدوات عامة للتطبيق ---------- */
   const engines = {};
   window.KhordaLocal = {
+    LocalEngine, Sheet, idb, uuid,
     engine(cid) { return engines[cid] || (engines[cid] = new LocalEngine(cid)); },
+    /** يضبطه محرك Firebase: جلب صورة غير موجودة على الجهاز */
+    photoFallback: null,
     async photo(id) {
-      const f = await idb('files', 'readonly', s => s.get(id));
+      let f = await idb('files', 'readonly', s => s.get(id));
+      if (!f && this.photoFallback) { f = await this.photoFallback(id).catch(() => null); if (f) await idb('files', 'readwrite', s => s.put(f, id)); }
       if (!f) return '';
       return URL.createObjectURL(new Blob([f.bytes], { type: f.mime || 'image/jpeg' }));
     },

@@ -34,6 +34,15 @@ window.KhordaParts.push(() => ({
 
     /* ---------- الاتصال بالسكريبت ---------- */
     async callApi(action, data = {}, url, opts = {}) {
+      if (!url && this.isCloud) {
+        if (!this.cloudReady) return { success: false, error: 'إعدادات Firebase غير موجودة على هذا الجهاز. افتح رابط الدعوة مرة أخرى' };
+        try {
+          const res = await this.cloudEngine().request({ action, data, token: this.token, ref: opts.ref || '', withData: !!opts.withData });
+          this.online = !(res && res.offline);
+          if (res && res.authError) { this.notify(res.error, 'error'); this.logout(); }
+          return res;
+        } catch (e) { return { success: false, error: 'خطأ في الاتصال بـ Firebase: ' + (e.message || e) }; }
+      }
       if (!url && this.isOffline) {
         try {
           const res = await KhordaLocal.engine(this.company.id).request({ action, data, token: this.token, ref: opts.ref || '', withData: !!opts.withData });
@@ -129,7 +138,7 @@ window.KhordaParts.push(() => ({
     /* ---------- الدخول ---------- */
     async login() {
       if (!this.company) { this.coScreen = true; return; }
-      if (!this.isOffline && !this.apiUrl) { this.openApiModal(); return; }
+      if (!this.isOffline && !this.isCloud && !this.apiUrl) { this.openApiModal(); return; }
       if (!this.loginForm.username || !this.loginForm.password) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
       this.loading = true;
       const res = await this.callApi('login', this.loginForm);
@@ -146,6 +155,8 @@ window.KhordaParts.push(() => ({
       }
     },
     logout() {
+      if (this.isCloud && this.cloudReady) { try { this.cloudEngine().logout(); } catch (e) {} }
+      this.ownerList = null;
       this.storageRemove(this.ck(SESSION_KEY));
       this.isLoggedIn = false; this.token = ''; this.user = { username: '', role: '' };
       this.data = EMPTY_DATA();

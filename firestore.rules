@@ -1,0 +1,65 @@
+rules_version = '2';
+// قواعد حماية "مخزن الخردة" على Firebase (بدون سيرفر).
+// كل حساب دخول له مستند logins/{uid} فيه الشركة والدور؛ حذفه أو إيقافه يمنع الوصول فوراً.
+// صاحب التطبيق: أضف مستنداً يدوياً في owners/{uid} (من Firebase Console) ليظهر له إيقاف الشركات.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function loginPath() { return /databases/$(db)/documents/logins/$(request.auth.uid); }
+    function me() { return get(loginPath()).data; }
+    function coPath(cid) { return /databases/$(db)/documents/companies/$(cid); }
+    function isOwner() { return signedIn() && exists(/databases/$(db)/documents/owners/$(request.auth.uid)); }
+    function member(cid) {
+      return signedIn() && exists(loginPath()) && me().cid == cid && me().active == true
+        && get(coPath(cid)).data.blocked != true;
+    }
+    function admin(cid) { return member(cid) && me().role == 'admin'; }
+    // إنشاء شركة جديدة: كل المستندات في نفس الدفعة مع مستند الشركة الذي أنشأه نفس الحساب
+    function setup(cid) {
+      return signedIn() && !exists(coPath(cid))
+        && getAfter(coPath(cid)).data.createdBy == request.auth.uid;
+    }
+
+    match /owners/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /companies/{cid} {
+      allow get: if (signedIn() && exists(loginPath()) && me().cid == cid) || isOwner();
+      allow list: if isOwner();
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid && request.resource.data.blocked == false;
+      allow update: if isOwner()
+        || (admin(cid) && request.resource.data.blocked == resource.data.blocked && request.resource.data.createdBy == resource.data.createdBy);
+
+      // بيانات الشركة: كل الجداول + store/_meta (عداد يزيد 1 مع كل حفظ)
+      match /store/{doc} {
+        allow read: if member(cid);
+        allow create: if member(cid) || (setup(cid) && doc == '_meta');
+        allow update: if member(cid) && (doc != '_meta' || request.resource.data.counter == resource.data.counter + 1);
+        allow delete: if member(cid) && doc != '_meta';
+      }
+      match /members/{username} {
+        allow read: if member(cid);
+        allow write: if admin(cid) || setup(cid);
+      }
+      match /files/{id} {
+        allow read, create: if member(cid);
+        allow update, delete: if admin(cid);
+      }
+    }
+
+    // اسم المستخدم ← البريد الداخلي لتسجيل الدخول (المفتاح: رقم الشركة__اسم المستخدم)
+    match /names/{key} {
+      allow get: if true;
+      allow write: if admin(key.split('__')[0]) || setup(key.split('__')[0]);
+    }
+
+    match /logins/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin(resource.data.cid));
+      allow create: if (setup(request.resource.data.cid) && uid == request.auth.uid && request.resource.data.role == 'admin')
+        || admin(request.resource.data.cid);
+      allow update: if admin(resource.data.cid) && request.resource.data.cid == resource.data.cid;
+      allow delete: if admin(resource.data.cid);
+    }
+  }
+}
