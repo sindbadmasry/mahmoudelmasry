@@ -29,7 +29,7 @@ window.KhordaParts.push(() => ({
     dateParam(d) { return d === this.today() ? '' : d; },
     /* عند التعديل: لو اليوم لم يتغير نحتفظ بالوقت الأصلي */
     editDate(orig, formDate) { return orig && this.dateKey(orig) === formDate ? orig : this.dateParam(formDate); },
-    srcOf(r) { return r.Advance_Holder ? 'ADV:' + r.Advance_Holder : 'CB:' + (r.Cashbox_ID || this.generalCb); },
+    srcOf(r) { return r.Partner_ID ? 'PRT:' + r.Partner_ID : r.Advance_Holder ? 'ADV:' + r.Advance_Holder : 'CB:' + (r.Cashbox_ID || this.generalCb); },
     uniq(list) { return [...new Set(list.map(x => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')); },
 
     /* ---------- الاتصال بالسكريبت ---------- */
@@ -181,7 +181,7 @@ window.KhordaParts.push(() => ({
           const id = t.Invoice_ID || t.ID;
           let inv = map[id];
           if (!inv) {
-            inv = map[id] = { ID: id, Type: t.Type, Date: t.Date, Party: t.Party, Warehouse_ID: t.Warehouse_ID, Cashbox_ID: t.Cashbox_ID, Advance_Holder: t.Advance_Holder, Notes: t.Notes, User: t.User, Edited_By: t.Edited_By, Truck_No: t.Truck_No, Driver: t.Driver, Photos: t.Photos, lines: [], Total: 0, Paid: 0, Cost: 0 };
+            inv = map[id] = { ID: id, Type: t.Type, Date: t.Date, Party: t.Party, Warehouse_ID: t.Warehouse_ID, Cashbox_ID: t.Cashbox_ID, Advance_Holder: t.Advance_Holder, Partner_ID: t.Partner_ID, Notes: t.Notes, User: t.User, Edited_By: t.Edited_By, Truck_No: t.Truck_No, Driver: t.Driver, Photos: t.Photos, lines: [], Total: 0, Paid: 0, Cost: 0 };
             list.push(inv);
           }
           inv.lines.push(t); inv.Total += this.num(t.Total); inv.Paid += this.num(t.Paid); inv.Cost += this.num(t.Cost_Total);
@@ -194,7 +194,7 @@ window.KhordaParts.push(() => ({
     get balances() {
       return memo('balances', this.data, () => {
         const last = rows => rows.length ? rows[rows.length - 1].balance : 0;
-        const b = { party: {}, cash: {}, holder: {}, worker: {} };
+        const b = { party: {}, cash: {}, holder: {}, worker: {}, partner: {} };
         const names = new Set((this.data.Parties || []).map(p => String(p.Name).trim()));
         this.transactions.forEach(t => names.add(String(t.Party).trim()));
         (this.data.Payments || []).forEach(p => names.add(String(p.Party).trim()));
@@ -202,6 +202,7 @@ window.KhordaParts.push(() => ({
         (this.data.Cashboxes || []).forEach(c => { b.cash[c.ID] = last(this.cashboxRows(c.ID)); });
         this.holders.forEach(h => { b.holder[h] = last(this.holderRows(h)); });
         (this.data.Workers || []).forEach(w => { b.worker[w.ID] = last(this.workerRows(w.ID)); });
+        (this.data.Partners || []).forEach(p => { b.partner[p.ID] = last(this.partnerRows(p.ID)); });
         return b;
       });
     },
@@ -224,8 +225,8 @@ window.KhordaParts.push(() => ({
     matAvg(id) { const m = this.materialById(id); return m ? this.num(m.Avg_Cost || m.Buy_Price) : 0; },
     get selectedMaterial() { return this.materialById(this.txForm.Material_ID); },
     txWh(t) { return t.Warehouse_ID || this.mainWh; },
-    moneyCb(r) { return r.Advance_Holder ? '' : (r.Cashbox_ID || this.generalCb); },
-    sourceLabel(r) { return r.Advance_Holder ? 'سلفة ' + r.Advance_Holder : this.cbName(this.moneyCb(r)); },
+    moneyCb(r) { return r.Advance_Holder || r.Partner_ID ? '' : (r.Cashbox_ID || this.generalCb); },
+    sourceLabel(r) { return r.Partner_ID ? 'الشريك ' + this.partnerName(r.Partner_ID) : r.Advance_Holder ? 'سلفة ' + r.Advance_Holder : this.cbName(this.moneyCb(r)); },
     get matCategories() { return this.uniq(this.materials.map(m => m.Category)); },
     get expCategories() { return this.uniq((this.data.Expenses || []).map(e => e.Category || '')); },
 
@@ -285,15 +286,18 @@ window.KhordaParts.push(() => ({
     holderBalance(name) { name = String(name || '').trim(); const b = this.balances.holder; if (name in b) return b[name]; const rows = this.holderRows(name); return rows.length ? rows[rows.length - 1].balance : 0; },
     holderText(b) { if (Math.abs(b) < 0.01) return 'مسوّاة'; return b > 0 ? 'التزام عليه ' + this.fmt(b) : 'له ' + this.fmt(-b) + ' (صرف من جيبه)'; },
     get totalAdvances() { return this.holders.reduce((s, h) => s + Math.max(this.holderBalance(h), 0), 0); },
-    moneyOptions(allowAdvance) {
+    /* allowPartner: 'pay' = دفعها الشريك من جيبه ، 'get' = استلمها الشريك لحسابه */
+    moneyOptions(allowAdvance, allowPartner) {
       const opts = this.cashboxes.map(c => ({ v: 'CB:' + c.ID, n: c.Name }));
       if (allowAdvance) this.holders.forEach(h => opts.push({ v: 'ADV:' + h, n: 'سلفة: ' + h }));
+      if (allowPartner && this.isAdmin) this.partnersOnly.forEach(p => opts.push({ v: 'PRT:' + p.ID, n: (allowPartner === 'get' ? 'استلمها الشريك: ' : 'دفعها الشريك: ') + p.Name }));
       return opts;
     },
     parseSource(s) {
       s = String(s || '');
-      if (s.startsWith('ADV:')) return { Cashbox_ID: '', Advance_Holder: s.slice(4) };
-      return { Cashbox_ID: s.startsWith('CB:') ? s.slice(3) : '', Advance_Holder: '' };
+      if (s.startsWith('PRT:')) return { Cashbox_ID: '', Advance_Holder: '', Partner_ID: s.slice(4) };
+      if (s.startsWith('ADV:')) return { Cashbox_ID: '', Advance_Holder: s.slice(4), Partner_ID: '' };
+      return { Cashbox_ID: s.startsWith('CB:') ? s.slice(3) : '', Advance_Holder: '', Partner_ID: '' };
     },
     get recentCashMoves() {
       const list = [];
@@ -347,16 +351,22 @@ window.KhordaParts.push(() => ({
 
     /* ---------- التقارير ---------- */
     inWh(whId) { return !this.filter.wh || String(whId) === String(this.filter.wh); },
-    get stats() {
-      const s = { buyTotal: 0, buyCount: 0, sellTotal: 0, sellCount: 0, grossProfit: 0, expenses: 0, salaries: 0, wasteLoss: 0, netProfit: 0 };
-      this.invoices.filter(i => this.inRange(i.Date) && this.inWh(this.txWh(i))).forEach(i => {
+    get stats() { return this.profitStats(this.filter.from, this.filter.to, this.filter.wh); },
+    /* أرقام الربح لأي فترة (تُستخدم في الرئيسية وفي توزيع أرباح الشركاء) */
+    profitStats(from, to, wh) {
+      const inR = v => { const k = this.dateKey(v); return !!k && (!from || k >= from) && (!to || k <= to); };
+      const inW = id => !wh || String(id) === String(wh);
+      const s = { buyTotal: 0, buyCount: 0, sellTotal: 0, sellCount: 0, grossProfit: 0, expenses: 0, salaries: 0, wasteLoss: 0, sortGain: 0, partnerGoods: 0, netProfit: 0 };
+      this.invoices.filter(i => inR(i.Date) && inW(this.txWh(i))).forEach(i => {
         if (i.Type === 'شراء') { s.buyTotal += i.Total; s.buyCount++; }
         else { s.sellTotal += i.Total; s.sellCount++; s.grossProfit += i.Total - i.Cost; }
       });
-      s.expenses = this.periodExpenses.reduce((a, e) => a + this.num(e.Amount), 0);
-      s.salaries = (this.data.WorkerTx || []).filter(t => this.inRange(t.Date) && (!this.filter.wh || String(t.Warehouse_ID) === String(this.filter.wh))).reduce((a, t) => a + this.salaryCost(t), 0);
-      s.wasteLoss = (this.data.StockMoves || []).filter(m => this.inRange(m.Date) && this.inWh(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse)).reduce((a, m) => a + this.num(m.Cost_Value), 0);
-      s.netProfit = s.grossProfit - s.expenses - s.salaries - s.wasteLoss;
+      s.expenses = (this.data.Expenses || []).filter(e => inR(e.Date) && inW(e.Warehouse_ID)).reduce((a, e) => a + this.num(e.Amount), 0);
+      s.salaries = (this.data.WorkerTx || []).filter(t => inR(t.Date) && inW(t.Warehouse_ID)).reduce((a, t) => a + this.salaryCost(t), 0);
+      s.wasteLoss = (this.data.StockMoves || []).filter(m => inR(m.Date) && inW(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse)).reduce((a, m) => a + this.num(m.Cost_Value), 0);
+      s.sortGain = (this.data.Sorts || []).filter(r => inR(r.Date) && inW(r.Warehouse_ID)).reduce((a, r) => a + (r.Role === 'خام' ? -1 : 1) * this.num(r.Value), 0);
+      s.partnerGoods = (this.data.PartnerTx || []).filter(r => r.Type === 'بضاعة' && inR(r.Date) && inW(r.Warehouse_ID)).reduce((a, r) => a + this.num(r.Amount) - this.num(r.Cost_Value), 0);
+      s.netProfit = s.grossProfit - s.expenses - s.salaries - s.wasteLoss + s.sortGain + s.partnerGoods;
       return s;
     },
     get materialReport() {
@@ -468,6 +478,10 @@ window.KhordaParts.push(() => ({
         if (t.From_Cashbox === id) rows.push({ date: t.Date, desc: 'تحويل إلى ' + this.cbName(t.To_Cashbox), a: 0, b: this.num(t.Amount), ref: { type: 'ct', rec: t } });
         if (t.To_Cashbox === id) rows.push({ date: t.Date, desc: 'تحويل من ' + this.cbName(t.From_Cashbox), a: this.num(t.Amount), b: 0, ref: { type: 'ct', rec: t } });
       });
+      (this.data.PartnerTx || []).filter(r => (r.Type === 'إيداع' || r.Type === 'سحب') && String(r.Cashbox_ID || this.generalCb) === id).forEach(r => {
+        const lender = this.partnerKind(r.Partner_ID) === 'مُقرض';
+        rows.push({ date: r.Date, desc: (r.Type === 'إيداع' ? (lender ? 'استلام قرض من ' : 'إيداع من الشريك ') : (lender ? 'سداد قرض لـ ' : 'سحب للشريك ')) + this.partnerName(r.Partner_ID), a: r.Type === 'إيداع' ? this.num(r.Amount) : 0, b: r.Type === 'سحب' ? this.num(r.Amount) : 0, ref: { type: 'ptx', rec: r } });
+      });
       (this.data.WorkerTx || []).filter(t => (t.Type === 'سلفة' || t.Type === 'راتب') && this.moneyCb(t) === id && this.num(t.Amount)).forEach(t => rows.push({ date: t.Date, desc: (t.Type === 'راتب' ? 'راتب ' + t.Period + ': ' : 'سلفة عامل: ') + this.workerName(t.Worker_ID), a: 0, b: this.num(t.Amount), ref: { type: 'wtx', rec: t } }));
       return this.finishRows(rows);
     },
@@ -504,15 +518,15 @@ window.KhordaParts.push(() => ({
     get ledgerRows() {
       const { kind, key } = this.ledger;
       if (!this.ledger.show) return [];
-      return { party: () => this.partyRows(key), cashbox: () => this.cashboxRows(key), holder: () => this.holderRows(key), worker: () => this.workerRows(key) }[kind]();
+      return { party: () => this.partyRows(key), cashbox: () => this.cashboxRows(key), holder: () => this.holderRows(key), worker: () => this.workerRows(key), partner: () => this.partnerRows(key) }[kind]();
     },
     get ledgerFinal() { const r = this.ledgerRows; return r.length ? r[r.length - 1].balance : 0; },
     get ledgerTitle() {
       const { kind, key } = this.ledger;
-      return { party: 'كشف حساب: ' + key, cashbox: 'كشف خزنة: ' + this.cbName(key), holder: 'كشف سلفة: ' + key, worker: 'كشف عامل: ' + this.workerName(key) }[kind] || '';
+      return { party: 'كشف حساب: ' + key, cashbox: 'كشف خزنة: ' + this.cbName(key), holder: 'كشف سلفة: ' + key, worker: 'كشف عامل: ' + this.workerName(key), partner: (this.partnerKind(key) === 'مُقرض' ? 'كشف قرض: ' : 'كشف حساب الشريك: ') + this.partnerName(key) }[kind] || '';
     },
-    get ledgerCols() { return { party: ['عليه', 'له'], cashbox: ['وارد', 'منصرف'], holder: ['استلم', 'صرف / رد'], worker: ['مستحق له', 'صُرف / عليه'] }[this.ledger.kind] || ['', '']; },
+    get ledgerCols() { return { party: ['عليه', 'له'], cashbox: ['وارد', 'منصرف'], holder: ['استلم', 'صرف / رد'], worker: ['مستحق له', 'صُرف / عليه'], partner: ['له', 'عليه'] }[this.ledger.kind] || ['', '']; },
     ledgerBalanceText(b) {
-      return { party: () => this.balanceText(b), holder: () => this.holderText(b), worker: () => this.workerText(b) }[this.ledger.kind]?.() ?? this.fmt(b);
+      return { party: () => this.balanceText(b), holder: () => this.holderText(b), worker: () => this.workerText(b), partner: () => this.partnerText(b) }[this.ledger.kind]?.() ?? this.fmt(b);
     },
 }));

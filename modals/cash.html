@@ -73,7 +73,7 @@
       <p x-show="payForm.Party" class="text-[11px] font-black text-slate-500" x-text="'الرصيد الحالي: ' + balanceText(partyBalance(payForm.Party))"></p>
       <div>
         <label class="lbl" x-text="payForm.Type === 'قبض' ? 'الاستلام في' : 'الدفع من'"></label>
-        <select x-model="payForm.Source" class="inp"><template x-for="o in moneyOptions(payForm.Type === 'صرف')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+        <select x-model="payForm.Source" class="inp"><template x-for="o in moneyOptions(payForm.Type === 'صرف', payForm.Type === 'صرف' ? 'pay' : 'get')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="payForm.Amount" class="inp"></div>
@@ -99,7 +99,7 @@
       </div>
       <div>
         <label class="lbl">الدفع من</label>
-        <select x-model="expForm.Source" class="inp"><template x-for="o in moneyOptions(true)" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+        <select x-model="expForm.Source" class="inp"><template x-for="o in moneyOptions(true, 'pay')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
         <p x-show="String(expForm.Source).startsWith('ADV:')" class="text-[10px] font-black text-amber-700 mt-1">سيُخصم من سلفة المحاسب (تسوية للالتزام) ولن يؤثر على الخزائن</p>
       </div>
       <div x-show="String(expForm.Source).startsWith('ADV:')">

@@ -1,15 +1,16 @@
     <!-- ===================== الحركات ===================== -->
     <div x-show="currentTab === 'moves'" class="space-y-4">
-      <div class="grid grid-cols-4 gap-2">
+      <div class="grid grid-cols-5 gap-2">
         <button @click="openTxModal('شراء')" class="p-3 bg-emerald-600 text-white rounded-2xl font-black text-xs">+ شراء</button>
         <button @click="openTxModal('بيع')" class="p-3 bg-blue-600 text-white rounded-2xl font-black text-xs">+ بيع</button>
+        <button @click="openSortModal()" class="p-3 bg-teal-600 text-white rounded-2xl font-black text-xs">+ فرز</button>
         <button @click="openMoveModal('نقل')" class="p-3 bg-violet-600 text-white rounded-2xl font-black text-xs">+ نقل</button>
         <button @click="openMoveModal('هالك')" class="p-3 bg-rose-600 text-white rounded-2xl font-black text-xs">+ هالك</button>
       </div>
       <div class="bg-white p-3 rounded-2xl shadow-sm space-y-2">
         <input type="text" x-model="txSearch" placeholder="بحث بالاسم أو الصنف أو الملاحظات..." class="inp text-sm">
         <div class="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
-          <template x-for="f in [{v:'all',n:'الكل'},{v:'شراء',n:'مشتريات'},{v:'بيع',n:'مبيعات'},{v:'stock',n:'نقل وهالك'},{v:'pay',n:'سندات'}]">
+          <template x-for="f in [{v:'all',n:'الكل'},{v:'شراء',n:'مشتريات'},{v:'بيع',n:'مبيعات'},{v:'sort',n:'فرز'},{v:'stock',n:'نقل وهالك'},{v:'pay',n:'سندات'}]">
             <button @click="txFilter = f.v" :class="txFilter === f.v ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'" class="chip flex-1" x-text="f.n"></button>
           </template>
         </div>
@@ -63,6 +64,36 @@
         </div>
       </template>
 
+      <template x-if="txFilter === 'all' || txFilter === 'sort'">
+        <div class="space-y-2">
+          <template x-for="b in filteredSorts" :key="b.ID">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border-r-4 border-teal-500">
+              <div class="flex justify-between items-start gap-2">
+                <div>
+                  <p class="font-black"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1 bg-teal-100 text-teal-700">فرز</span><span x-text="b.raw.Material_Name + ' ' + fmt(b.raw.Qty) + ' ' + unitOf(b.raw.Material_ID)"></span> <span x-show="b.Edited_By" class="edited">معدّل</span></p>
+                  <p class="text-[10px] font-bold text-slate-400" x-text="fmtDate(b.Date, true) + ' - ' + whName(b.Warehouse_ID) + ' - ' + b.User + (b.Notes ? ' - ' + b.Notes : '')"></p>
+                </div>
+                <div x-show="isAdmin" class="text-left text-[11px] font-bold">
+                  <p x-text="'التكلفة: ' + fmt(b.inputCost)"></p>
+                  <p class="font-black" :class="b.gain >= 0 ? 'text-emerald-600' : 'text-rose-600'" x-text="(b.gain >= 0 ? 'ربح: ' : 'خسارة: ') + fmt(Math.abs(b.gain))"></p>
+                </div>
+              </div>
+              <div class="mt-2 space-y-1">
+                <template x-for="o in b.outputs" :key="o.ID">
+                  <div class="px-3 py-1.5 bg-slate-50 rounded-xl flex justify-between text-xs font-bold"><span x-text="o.Material_Name + ' ' + fmt(o.Qty) + ' ' + unitOf(o.Material_ID)"></span><span x-show="isAdmin" class="tabular-nums" x-text="fmt(o.Value) + ' ج'"></span></div>
+                </template>
+                <div class="px-3 py-1.5 bg-rose-50 rounded-xl flex justify-between text-xs font-bold text-rose-700"><span x-text="'هالك / أتربة ' + fmt(b.wasteQty) + ' ' + unitOf(b.raw.Material_ID)"></span><span x-text="'استخلاص ' + sortYield(b) + '%'"></span></div>
+              </div>
+              <div x-show="isAdmin" class="flex gap-2 mt-2 justify-end">
+                <button @click="openEdit({type:'sort', rec:b})" class="mini bg-amber-50 text-amber-700"><i class="fa-solid fa-pen ml-1"></i> تعديل</button>
+                <button @click="confirmDelete('deleteSort', b.ID, 'حذف عملية الفرز؟ سيتم عكس أثرها على المخزون.')" class="mini bg-rose-50 text-rose-600"><i class="fa-solid fa-trash ml-1"></i> حذف</button>
+              </div>
+            </div>
+          </template>
+          <p x-show="!filteredSorts.length && txFilter === 'sort'" class="text-center text-slate-400 font-bold py-8">لا توجد عمليات فرز</p>
+        </div>
+      </template>
+
       <template x-if="txFilter === 'all' || txFilter === 'stock'">
         <div class="space-y-2">
           <template x-for="m in filteredMoves" :key="m.ID">
@@ -91,7 +122,7 @@
           <p x-show="!filteredMoves.length && txFilter === 'stock'" class="text-center text-slate-400 font-bold py-8">لا توجد حركات مخزون</p>
         </div>
       </template>
-      <p x-show="txFilter === 'all' && !filteredInvoices.length && !filteredMoves.length" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
+      <p x-show="txFilter === 'all' && !filteredInvoices.length && !filteredMoves.length && !filteredSorts.length" class="text-center text-slate-400 font-bold py-8">لا توجد حركات</p>
 
       <template x-if="txFilter === 'pay'">
         <div class="space-y-2">

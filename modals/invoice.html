@@ -69,7 +69,7 @@
         <div>
           <label class="lbl" x-text="invForm.Type === 'شراء' ? 'الدفع من' : 'الاستلام في'"></label>
           <select x-model="invForm.Source" class="inp">
-            <template x-for="o in moneyOptions(invForm.Type === 'شراء')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template>
+            <template x-for="o in moneyOptions(invForm.Type === 'شراء', invForm.Type === 'شراء' ? 'pay' : 'get')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template>
           </select>
         </div>
       </div>

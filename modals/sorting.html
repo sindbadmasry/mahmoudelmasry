@@ -1,0 +1,66 @@
+<!-- ===================== نافذة الفرز ===================== -->
+<div x-show="sortModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] overflow-y-auto custom-scrollbar">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-black text-xl" x-text="sortForm.ID ? 'تعديل عملية فرز' : 'فرز خام مخلوط'"></h3>
+      <button @click="sortModal.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-3">
+      <div class="p-3 bg-teal-50 rounded-2xl space-y-2">
+        <p class="text-xs font-black text-teal-800"><i class="fa-solid fa-filter ml-1"></i> الخام الداخل للفرز</p>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="lbl">الخام</label>
+            <select x-model="sortForm.Material_ID" class="inp">
+              <option value="">-- اختر --</option>
+              <template x-for="m in sortedMaterials" :key="m.ID"><option :value="m.ID" x-text="(m.Category ? m.Category + ' / ' : '') + m.Name"></option></template>
+            </select>
+          </div>
+          <div>
+            <label class="lbl">المخزن</label>
+            <select x-model="sortForm.Warehouse_ID" class="inp"><template x-for="w in myWarehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+          </div>
+        </div>
+        <div><label class="lbl" x-text="'الكمية التي تم فرزها (' + (sortRawMat ? sortRawMat.Unit : '') + ')'"></label><input type="number" step="any" x-model="sortForm.Qty" class="inp"></div>
+        <p x-show="sortForm.Material_ID" class="text-[11px] font-black text-slate-500" x-text="'المتاح: ' + fmt(sortAvailable) + ' ' + (sortRawMat ? sortRawMat.Unit : '') + (isAdmin && num(sortForm.Qty) > 0 ? ' — تكلفة الكمية المفروزة: ' + fmt(sortInputCost) + ' ج' : '')"></p>
+      </div>
+
+      <p class="text-xs font-black text-slate-600"><i class="fa-solid fa-boxes-stacked ml-1"></i> الناتج بعد الفرز</p>
+      <template x-for="(o, i) in sortForm.outputs" :key="o.key">
+        <div class="p-3 border-2 border-slate-200 rounded-2xl space-y-2">
+          <div class="flex gap-2 items-center">
+            <select x-model="o.Material_ID" class="inp flex-1">
+              <option value="">-- الصنف --</option>
+              <template x-for="m in sortedMaterials.filter(x => x.ID !== sortForm.Material_ID)" :key="m.ID"><option :value="m.ID" x-text="(m.Category ? m.Category + ' / ' : '') + m.Name"></option></template>
+            </select>
+            <button x-show="sortForm.outputs.length > 1" @click="sortForm.outputs.splice(i, 1)" class="text-rose-400 px-2"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          <div class="grid gap-2" :class="isAdmin ? 'grid-cols-2' : 'grid-cols-1'">
+            <div><label class="lbl" x-text="'الكمية (' + (unitOf(o.Material_ID) || 'وحدة') + ')'"></label><input type="number" step="any" x-model="o.Qty" class="inp"></div>
+            <div x-show="isAdmin"><label class="lbl">القيمة الإجمالية (ج)</label><input type="number" step="any" x-model="o.Value" class="inp"></div>
+          </div>
+        </div>
+      </template>
+      <button @click="sortForm.outputs.push(newSortLine())" class="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-2xl font-black text-sm text-slate-500"><i class="fa-solid fa-plus ml-1"></i> إضافة صنف ناتج</button>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="lbl" x-text="'الهالك / الأتربة (' + (sortRawMat ? sortRawMat.Unit : '') + ')'"></label>
+          <input type="number" step="any" x-model="sortForm.Waste_Qty" :placeholder="'تلقائي: ' + fmt(Math.max(sortAutoWaste, 0))" class="inp">
+        </div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="sortForm.Date" class="inp"></div>
+      </div>
+      <p x-show="sortAutoWaste < -0.0001" class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation ml-1"></i> كمية الناتج أكبر من كمية الخام</p>
+      <div><label class="lbl">ملاحظات (المورد / رقم الشحنة...)</label><input type="text" x-model="sortForm.Notes" class="inp"></div>
+
+      <div x-show="isAdmin && num(sortForm.Qty) > 0" class="p-4 bg-slate-900 text-white rounded-2xl space-y-1 text-sm font-black">
+        <div class="flex justify-between"><span>تكلفة الخام</span><span class="tabular-nums" x-text="fmt(sortInputCost)"></span></div>
+        <div class="flex justify-between"><span>قيمة الناتج</span><span class="tabular-nums" x-text="fmt(sortOutValue)"></span></div>
+        <div class="flex justify-between border-t border-white/20 pt-1"><span x-text="sortOutValue - sortInputCost >= 0 ? 'ربح الفرز' : 'خسارة الفرز'"></span>
+          <span class="tabular-nums" :class="sortOutValue - sortInputCost >= 0 ? 'text-emerald-400' : 'text-rose-400'" x-text="fmt(Math.abs(sortOutValue - sortInputCost))"></span></div>
+        <div class="flex justify-between text-[11px] opacity-70"><span>نسبة الاستخلاص</span><span x-text="(num(sortForm.Qty) ? Math.round((num(sortForm.Qty) - sortWaste) / num(sortForm.Qty) * 1000) / 10 : 0) + '% — هالك ' + fmt(sortWaste)"></span></div>
+      </div>
+      <button @click="saveSort()" class="w-full py-4 bg-teal-600 text-white rounded-2xl font-black text-lg" x-text="sortForm.ID ? 'حفظ التعديل' : 'حفظ الفرز'"></button>
+    </div>
+  </div>
+</div>

@@ -16,23 +16,26 @@
  * الشيتات والأعمدة الجديدة تُنشأ تلقائياً، والبيانات القديمة تُرحَّل تلقائياً.
  */
 
-const SCHEMA_VERSION = '5';
+const SCHEMA_VERSION = '6';
 
 const SHEETS = {
   Warehouses:    ['ID', 'Name', 'Location', 'Cashbox_ID', 'Notes', 'Created_At'],
   Cashboxes:     ['ID', 'Name', 'Warehouse_ID', 'Is_General', 'Opening_Balance', 'Notes', 'Created_At'],
   Materials:     ['ID', 'Name', 'Unit', 'Buy_Price', 'Sell_Price', 'Stock', 'Avg_Cost', 'Min_Stock', 'Notes', 'Created_At', 'Category', 'Packages'],
   Stock:         ['Material_ID', 'Warehouse_ID', 'Qty'],
-  Transactions:  ['ID', 'Date', 'Type', 'Party', 'Material_ID', 'Material_Name', 'Gross', 'Tare', 'Qty', 'Unit_Price', 'Total', 'Paid', 'Cost_Total', 'Notes', 'User', 'Warehouse_ID', 'Cashbox_ID', 'Advance_Holder', 'Pack_Name', 'Pack_Factor', 'Pack_Qty', 'Edited_By', 'Edited_At', 'Invoice_ID', 'Truck_No', 'Driver', 'Photos'],
+  Transactions:  ['ID', 'Date', 'Type', 'Party', 'Material_ID', 'Material_Name', 'Gross', 'Tare', 'Qty', 'Unit_Price', 'Total', 'Paid', 'Cost_Total', 'Notes', 'User', 'Warehouse_ID', 'Cashbox_ID', 'Advance_Holder', 'Pack_Name', 'Pack_Factor', 'Pack_Qty', 'Edited_By', 'Edited_At', 'Invoice_ID', 'Truck_No', 'Driver', 'Photos', 'Partner_ID'],
   StockMoves:    ['ID', 'Date', 'Type', 'Material_ID', 'Material_Name', 'From_Warehouse', 'To_Warehouse', 'Qty_Sent', 'Qty_Received', 'Waste_Qty', 'Cost_Value', 'Notes', 'User', 'Pack_Name', 'Pack_Factor', 'Edited_By', 'Edited_At'],
-  Payments:      ['ID', 'Date', 'Party', 'Type', 'Amount', 'Notes', 'User', 'Cashbox_ID', 'Advance_Holder', 'Edited_By', 'Edited_At'],
-  Expenses:      ['ID', 'Date', 'Description', 'Amount', 'Notes', 'User', 'Cashbox_ID', 'Advance_Holder', 'Warehouse_ID', 'Category', 'Edited_By', 'Edited_At'],
+  Payments:      ['ID', 'Date', 'Party', 'Type', 'Amount', 'Notes', 'User', 'Cashbox_ID', 'Advance_Holder', 'Edited_By', 'Edited_At', 'Partner_ID'],
+  Expenses:      ['ID', 'Date', 'Description', 'Amount', 'Notes', 'User', 'Cashbox_ID', 'Advance_Holder', 'Warehouse_ID', 'Category', 'Edited_By', 'Edited_At', 'Partner_ID'],
   Advances:      ['ID', 'Date', 'Holder', 'Type', 'Cashbox_ID', 'Amount', 'Notes', 'User', 'Edited_By', 'Edited_At'],
   CashTransfers: ['ID', 'Date', 'From_Cashbox', 'To_Cashbox', 'Amount', 'Notes', 'User', 'Edited_By', 'Edited_At'],
   Workers:       ['ID', 'Name', 'Job', 'Warehouse_ID', 'Phone', 'Pay_Type', 'Rate', 'Active', 'Opening_Balance', 'Notes', 'Created_At'],
   WorkerTx:      ['ID', 'Date', 'Worker_ID', 'Type', 'Period', 'Days', 'Gross', 'Amount', 'Cashbox_ID', 'Advance_Holder', 'Warehouse_ID', 'Notes', 'User', 'Edited_By', 'Edited_At'],
   Attendance:    ['ID', 'Date', 'Worker_ID', 'Status', 'User'],
   Parties:       ['ID', 'Name', 'Phone', 'Kind', 'Notes', 'Created_At', 'Opening_Balance'],
+  Sorts:         ['ID', 'Batch_ID', 'Date', 'Role', 'Material_ID', 'Material_Name', 'Warehouse_ID', 'Qty', 'Value', 'Waste_Qty', 'Notes', 'User', 'Edited_By', 'Edited_At'],
+  Partners:      ['ID', 'Name', 'Kind', 'Share', 'Phone', 'Opening_Balance', 'Notes', 'Created_At'],
+  PartnerTx:     ['ID', 'Batch_ID', 'Date', 'Partner_ID', 'Type', 'Amount', 'Cashbox_ID', 'Material_ID', 'Material_Name', 'Qty', 'Warehouse_ID', 'Cost_Value', 'Period_From', 'Period_To', 'Notes', 'User', 'Edited_By', 'Edited_At'],
   Prices:        ['ID', 'Date', 'Material_ID', 'Buy_Price', 'Sell_Price', 'User'],
   Periods:       ['ID', 'Closed_At', 'Cutoff', 'Summary', 'User'],
   AuditLog:      ['ID', 'Date', 'User', 'Action', 'Sheet', 'Record_ID', 'Old', 'New'],
@@ -42,8 +45,8 @@ const SHEETS = {
 };
 
 /** الجداول التي تحتوي عمليات بتاريخ (تُمسح عند إقفال الفترة) */
-const PERIOD_SHEETS = ['Transactions', 'StockMoves', 'Payments', 'Expenses', 'Advances', 'CashTransfers', 'WorkerTx', 'Attendance'];
-const DATE_COLS = ['Date', 'Created_At', 'Edited_At', 'Closed_At', 'Cutoff'];
+const PERIOD_SHEETS = ['Transactions', 'StockMoves', 'Payments', 'Expenses', 'Advances', 'CashTransfers', 'WorkerTx', 'Attendance', 'Sorts', 'PartnerTx'];
+const DATE_COLS = ['Date', 'Created_At', 'Edited_At', 'Closed_At', 'Cutoff', 'Period_From', 'Period_To'];
 const READ_ACTIONS = ['ping', 'login', 'getAllData', 'exportAll', 'requestCode', 'getAudit'];
 const TOKEN_DAYS = 30;
 const STATUS_DAYS = { 'حاضر': 1, 'نصف يوم': 0.5, 'غائب': 0 };
@@ -157,6 +160,15 @@ function doPost(e) {
       // نقل / هالك / جرد
       saveStockMove:      addOrAdminEdit(() => { if (data.Type === 'جرد') requireAdmin_(user); return saveStockMove_(data, user); }),
       deleteStockMove:    admin(() => deleteStockMove_(data, user)),
+      // الفرز
+      saveSort:           addOrAdminEdit(() => saveSort_(data, user)),
+      deleteSort:         admin(() => deleteSort_(data.id, user)),
+      // الشركاء والقروض
+      savePartner:        admin(() => savePartner_(data)),
+      deletePartner:      admin(() => deletePartner_(data, user)),
+      savePartnerTx:      admin(() => savePartnerTx_(data, user)),
+      deletePartnerTx:    admin(() => deletePartnerTx_(data.id, user)),
+      distributeProfit:   admin(() => distributeProfit_(data, user)),
       // النقدية
       savePayment:        addOrAdminEdit(() => savePayment_(data, user)),
       deletePayment:      admin(() => deleteById_('Payments', data.id, user)),
@@ -353,6 +365,15 @@ function dayOf_(v) {
   return dateOf_(v);
 }
 
+/** تاريخ اليوم بصيغة yyyy-MM-dd (بتوقيت الشيت) */
+function dayKey_(v) {
+  if (!v) return '';
+  const t = clean_(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const d = new Date(v);
+  return isNaN(d) ? '' : Utilities.formatDate(d, tz_(), 'yyyy-MM-dd');
+}
+
 function tz_() {
   try { return Session.getScriptTimeZone() || 'GMT'; } catch (e) { return 'GMT'; }
 }
@@ -503,6 +524,7 @@ function checkWh_(user, whId) {
 
 /** الموظف المقيّد بمخزن يتعامل على خزنة مخزنه فقط، أو على عهدته الشخصية */
 function checkMoney_(user, money) {
+  if (money.Partner_ID) { requireAdmin_(user); return; }
   const allowed = allowedWh_(user);
   if (!allowed) return;
   if (money.Advance_Holder) {
@@ -608,6 +630,9 @@ function getAllData_(user) {
   result.Parties = strip_(readSheet_('Parties'), ['Opening_Balance']);
   result.Prices = [];
   result.Periods = [];
+  result.Sorts = strip_(readSheet_('Sorts').filter(r => inWh(r.Warehouse_ID)), ['Value']);
+  result.Partners = [];
+  result.PartnerTx = [];
   result.Settings = strip_(readSheet_('Settings').filter(s => ['Shop_Name', 'Shop_Phone'].indexOf(s.Key) >= 0));
   result.Users = readSheet_('Users').map(u => ({ Username: String(u.Username) }));
   result.limited = true;
@@ -675,7 +700,7 @@ function deleteCashbox_(data, user) {
   const cb = findById_('Cashboxes', id);
   if (!cb) throw new Error('الخزنة غير موجودة');
   if (cb.Is_General === 'نعم') throw new Error('لا يمكن حذف الخزنة العامة');
-  const used = ['Transactions', 'Payments', 'Expenses', 'Advances', 'WorkerTx'].some(n => readSheet_(n).some(r => String(r.Cashbox_ID) === id)) ||
+  const used = ['Transactions', 'Payments', 'Expenses', 'Advances', 'WorkerTx', 'PartnerTx'].some(n => readSheet_(n).some(r => String(r.Cashbox_ID) === id)) ||
                readSheet_('CashTransfers').some(r => String(r.From_Cashbox) === id || String(r.To_Cashbox) === id);
   if (used) throw new Error('لا يمكن حذف خزنة لها حركات مسجلة');
   readSheet_('Warehouses').filter(w => String(w.Cashbox_ID) === id).forEach(w => updateRow_('Warehouses', w._row, { Cashbox_ID: '' }));
@@ -689,12 +714,18 @@ function resolveWarehouse_(id) {
   return wh;
 }
 
-function resolveMoney_(data, wh, allowAdvance) {
+function resolveMoney_(data, wh, allowAdvance, allowPartner) {
+  const partnerId = allowPartner ? clean_(data.Partner_ID) : '';
+  if (partnerId) {
+    const p = findById_('Partners', partnerId);
+    if (!p || p.Kind !== 'شريك') throw new Error('الشريك غير موجود');
+    return { Cashbox_ID: '', Advance_Holder: '', Partner_ID: p.ID };
+  }
   const holder = allowAdvance ? clean_(data.Advance_Holder) : '';
-  if (holder) return { Cashbox_ID: '', Advance_Holder: holder };
+  if (holder) return { Cashbox_ID: '', Advance_Holder: holder, Partner_ID: '' };
   const cbId = clean_(data.Cashbox_ID) || (wh && wh.Cashbox_ID) || generalCashboxId_();
   if (!findById_('Cashboxes', cbId)) throw new Error('الخزنة غير موجودة');
-  return { Cashbox_ID: cbId, Advance_Holder: '' };
+  return { Cashbox_ID: cbId, Advance_Holder: '', Partner_ID: '' };
 }
 
 /* ====================== أرصدة المخزون ====================== */
@@ -806,7 +837,7 @@ function savePrices_(data, user) {
 
 function deleteMaterial_(data, user) {
   const id = String(data.id);
-  if (readSheet_('Transactions').some(t => String(t.Material_ID) === id) || readSheet_('StockMoves').some(m => String(m.Material_ID) === id)) {
+  if (['Transactions', 'StockMoves', 'Sorts', 'PartnerTx'].some(n => readSheet_(n).some(t => String(t.Material_ID) === id))) {
     throw new Error('لا يمكن حذف صنف له حركات مسجلة');
   }
   readSheet_('Stock').filter(s => String(s.Material_ID) === id).reverse().forEach(s => deleteRow_('Stock', s._row));
@@ -819,7 +850,7 @@ function deleteMaterial_(data, user) {
 function singleLine_(d) {
   return {
     ID: d.ID, Type: d.Type, Party: d.Party, Warehouse_ID: d.Warehouse_ID, Date: d.Date, Paid: d.Paid, Notes: d.Notes,
-    Cashbox_ID: d.Cashbox_ID, Advance_Holder: d.Advance_Holder, Truck_No: d.Truck_No, Driver: d.Driver, Photos: d.Photos,
+    Cashbox_ID: d.Cashbox_ID, Advance_Holder: d.Advance_Holder, Partner_ID: d.Partner_ID, Truck_No: d.Truck_No, Driver: d.Driver, Photos: d.Photos,
     lines: [{ Material_ID: d.Material_ID, Gross: d.Gross, Tare: d.Tare, Qty: d.Qty, Pack_Name: d.Pack_Name, Pack_Factor: d.Pack_Factor, Pack_Qty: d.Pack_Qty, Unit_Price: d.Unit_Price }]
   };
 }
@@ -833,7 +864,7 @@ function invoiceInput_(lines) {
   return {
     Type: h.Type, Party: h.Party, Warehouse_ID: h.Warehouse_ID, Date: h.Date, Notes: h.Notes,
     Paid: round_(lines.reduce((s, l) => s + num_(l.Paid), 0), 2),
-    Cashbox_ID: h.Cashbox_ID, Advance_Holder: h.Advance_Holder, Truck_No: h.Truck_No, Driver: h.Driver, Photos: h.Photos,
+    Cashbox_ID: h.Cashbox_ID, Advance_Holder: h.Advance_Holder, Partner_ID: h.Partner_ID, Truck_No: h.Truck_No, Driver: h.Driver, Photos: h.Photos,
     lines: lines.map(l => ({ Material_ID: l.Material_ID, Gross: l.Gross, Tare: l.Tare, Qty: l.Qty, Pack_Name: l.Pack_Name, Pack_Factor: l.Pack_Factor, Pack_Qty: l.Pack_Qty, Unit_Price: l.Unit_Price }))
   };
 }
@@ -891,7 +922,7 @@ function createInvoice_(data, user, opts) {
   const paid = data.Paid === '' || data.Paid === undefined || data.Paid === null ? total : round_(num_(data.Paid), 2);
   if (paid < 0) throw new Error('المدفوع غير صالح');
   if (paid > total + 0.001) throw new Error('المدفوع أكبر من إجمالي الفاتورة');
-  const money = resolveMoney_(data, wh, type === 'شراء');
+  const money = resolveMoney_(data, wh, type === 'شراء', true);
   checkMoney_(user, money);
   const party = clean_(data.Party) || (type === 'شراء' ? 'مورد نقدي' : 'عميل نقدي');
   ensureParty_(party, type === 'شراء' ? 'مورد' : 'عميل');
@@ -924,7 +955,7 @@ function createInvoice_(data, user, opts) {
         ID: invId + '-' + (i + 1), Invoice_ID: invId, Date: date, Type: type, Party: party,
         Material_ID: mat.ID, Material_Name: mat.Name, Gross: l.gross || '', Tare: l.gross ? l.tare : '',
         Qty: l.qty, Unit_Price: l.price, Total: l.total, Paid: l.paid, Cost_Total: costTotal, Notes: clean_(data.Notes),
-        User: opts.user || user.username, Warehouse_ID: wh.ID, Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder,
+        User: opts.user || user.username, Warehouse_ID: wh.ID, Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder, Partner_ID: money.Partner_ID,
         Pack_Name: l.packName, Pack_Factor: l.packName ? l.factor : '', Pack_Qty: l.packName ? l.units : '',
         Truck_No: clean_(data.Truck_No), Driver: clean_(data.Driver), Photos: clean_(data.Photos)
       };
@@ -1087,6 +1118,118 @@ function deleteStockMove_(data, user) {
   return { success: true };
 }
 
+/* ====================== الفرز: خام مخلوط → أصناف مفروزة + هالك ====================== */
+
+function sortRows_(batchId) {
+  return readSheet_('Sorts').filter(r => String(r.Batch_ID) === String(batchId));
+}
+
+function sortInput_(rows) {
+  const raw = rows.find(r => r.Role === 'خام');
+  return {
+    Warehouse_ID: raw.Warehouse_ID, Material_ID: raw.Material_ID, Qty: raw.Qty, Date: raw.Date, Notes: raw.Notes,
+    Waste_Qty: raw.Waste_Qty,
+    outputs: rows.filter(r => r.Role === 'ناتج').map(r => ({ Material_ID: r.Material_ID, Qty: r.Qty, Value: r.Value }))
+  };
+}
+
+function saveSort_(data, user) {
+  if (!data.ID) return createSort_(data, user, {});
+  const old = sortRows_(data.ID);
+  if (!old.length) throw new Error('عملية الفرز غير موجودة (ربما تم إقفال فترتها)');
+  const oldInput = sortInput_(old);
+  removeSort_(old);
+  try {
+    const res = createSort_(data, user, { id: data.ID, user: old[0].User, editedBy: user.username });
+    audit_(user, 'تعديل', 'Sorts', data.ID, old, sortRows_(data.ID));
+    return res;
+  } catch (e) {
+    createSort_(oldInput, { username: old[0].User, role: 'admin' }, { id: data.ID, user: old[0].User, editedBy: old[0].Edited_By, editedAt: old[0].Edited_At });
+    throw e;
+  }
+}
+
+function createSort_(data, user, opts) {
+  const wh = resolveWarehouse_(data.Warehouse_ID);
+  checkWh_(user, wh.ID);
+  const raw = findById_('Materials', data.Material_ID);
+  if (!raw) throw new Error('اختر الخام المراد فرزه');
+  const qty = round_(num_(data.Qty));
+  if (qty <= 0) throw new Error('أدخل كمية الخام التي تم فرزها');
+  const available = stockQty_(raw.ID, wh.ID);
+  if (qty > available + 0.0001) throw new Error('المتاح من ' + raw.Name + ' في ' + wh.Name + ' هو ' + available + ' ' + raw.Unit + ' فقط');
+  const outs = (Array.isArray(data.outputs) ? data.outputs : []).map((o, i) => {
+    const mat = findById_('Materials', o.Material_ID);
+    if (!mat) throw new Error('اختر الصنف في سطر الناتج ' + (i + 1));
+    if (mat.ID === raw.ID) throw new Error('الناتج لا يكون نفس الخام');
+    const q = round_(num_(o.Qty));
+    if (q <= 0) throw new Error('الكمية في سطر الناتج ' + (i + 1) + ' (' + mat.Name + ') يجب أن تكون أكبر من صفر');
+    const v = round_(num_(o.Value), 2);
+    if (v < 0) throw new Error('القيمة غير صالحة في سطر الناتج ' + (i + 1));
+    return { mat: mat, qty: q, value: v };
+  });
+  if (!outs.length) throw new Error('أضف صنفاً ناتجاً واحداً على الأقل');
+  const sameUnit = outs.filter(o => clean_(o.mat.Unit) === clean_(raw.Unit)).reduce((s, o) => s + o.qty, 0);
+  const autoWaste = round_(qty - sameUnit);
+  if (outs.every(o => clean_(o.mat.Unit) === clean_(raw.Unit)) && autoWaste < -0.0001) throw new Error('كمية الناتج أكبر من كمية الخام');
+  const waste = data.Waste_Qty === '' || data.Waste_Qty === undefined || data.Waste_Qty === null ? Math.max(autoWaste, 0) : round_(num_(data.Waste_Qty));
+  if (waste < 0) throw new Error('كمية الهالك غير صالحة');
+
+  const avg = num_(raw.Avg_Cost) || num_(raw.Buy_Price);
+  const batch = opts.id || newId_('SRT');
+  const date = dateOf_(data.Date);
+  const notes = clean_(data.Notes);
+  const created = [];
+  const row = (i, role, mat, q, v, w) => {
+    const obj = { ID: batch + '-' + i, Batch_ID: batch, Date: date, Role: role, Material_ID: mat.ID, Material_Name: mat.Name, Warehouse_ID: wh.ID, Qty: q, Value: v, Waste_Qty: w, Notes: notes, User: opts.user || user.username };
+    if (opts.editedBy) { obj.Edited_By = opts.editedBy; obj.Edited_At = opts.editedAt || new Date(); }
+    appendObj_('Sorts', obj);
+    created.push(obj);
+  };
+  try {
+    adjustStock_(raw.ID, wh.ID, -qty);
+    row(0, 'خام', raw, qty, round_(qty * avg, 2), waste);
+    outs.forEach((o, i) => {
+      const mat = findById_('Materials', o.mat.ID);
+      const mAvg = num_(mat.Avg_Cost) || num_(mat.Buy_Price);
+      const base = Math.max(num_(mat.Stock), 0);
+      updateRow_('Materials', mat._row, { Avg_Cost: round_((base * mAvg + o.value) / (base + o.qty), 4) });
+      adjustStock_(mat.ID, wh.ID, o.qty);
+      row(i + 1, 'ناتج', mat, o.qty, o.value, '');
+    });
+  } catch (e) {
+    removeSort_(created.map(c => findById_('Sorts', c.ID)).filter(Boolean));
+    throw e;
+  }
+  return { success: true, id: batch };
+}
+
+function removeSort_(rows) {
+  rows.slice().reverse().forEach(r => {
+    const mat = findById_('Materials', r.Material_ID);
+    const whId = clean_(r.Warehouse_ID) || mainWarehouseId_();
+    if (mat) {
+      if (r.Role === 'ناتج') {
+        const stock = num_(mat.Stock), q = num_(r.Qty), remaining = stock - q;
+        if (remaining > 0) updateRow_('Materials', mat._row, { Avg_Cost: round_(Math.max(stock * num_(mat.Avg_Cost) - num_(r.Value), 0) / remaining, 4) });
+        adjustStock_(mat.ID, whId, -q);
+      } else {
+        adjustStock_(mat.ID, whId, num_(r.Qty));
+      }
+    }
+    deleteRow_('Sorts', findById_('Sorts', r.ID)._row);
+  });
+}
+
+function deleteSort_(id, user) {
+  let rows = sortRows_(id);
+  if (!rows.length) { const r = findById_('Sorts', id); if (r) rows = sortRows_(r.Batch_ID); }
+  if (!rows.length) throw new Error('عملية الفرز غير موجودة');
+  audit_(user, 'حذف', 'Sorts', rows[0].Batch_ID, rows, null);
+  removeSort_(rows);
+  return { success: true };
+}
+
 /* ====================== حفظ / تعديل سجل بسيط ====================== */
 
 function upsert_(sheetName, data, obj, prefix, user) {
@@ -1113,10 +1256,10 @@ function savePayment_(data, user) {
   if (!party) throw new Error('اختر الطرف');
   if (amount <= 0) throw new Error('أدخل المبلغ');
   const type = data.Type === 'صرف' ? 'صرف' : 'قبض';
-  const money = resolveMoney_(data, null, type === 'صرف');
+  const money = resolveMoney_(data, null, type === 'صرف', true);
   checkMoney_(user, money);
   ensureParty_(party, type === 'صرف' ? 'مورد' : 'عميل');
-  return upsert_('Payments', data, { Date: dateOf_(data.Date), Party: party, Type: type, Amount: amount, Notes: clean_(data.Notes), Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder }, 'PAY', user);
+  return upsert_('Payments', data, { Date: dateOf_(data.Date), Party: party, Type: type, Amount: amount, Notes: clean_(data.Notes), Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder, Partner_ID: money.Partner_ID }, 'PAY', user);
 }
 
 function saveExpense_(data, user) {
@@ -1125,14 +1268,14 @@ function saveExpense_(data, user) {
   const amount = round_(num_(data.Amount), 2);
   if (!desc && !category) throw new Error('أدخل التصنيف أو البيان');
   if (amount <= 0) throw new Error('أدخل المبلغ');
-  const money = resolveMoney_(data, null, true);
+  const money = resolveMoney_(data, null, true, true);
   checkMoney_(user, money);
   let whId = clean_(data.Warehouse_ID);
   if (!whId && money.Cashbox_ID) {
     const cb = findById_('Cashboxes', money.Cashbox_ID);
     whId = cb ? clean_(cb.Warehouse_ID) : '';
   }
-  return upsert_('Expenses', data, { Date: dateOf_(data.Date), Category: category, Description: desc || category, Amount: amount, Notes: clean_(data.Notes), Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder, Warehouse_ID: whId }, 'EXP', user);
+  return upsert_('Expenses', data, { Date: dateOf_(data.Date), Category: category, Description: desc || category, Amount: amount, Notes: clean_(data.Notes), Cashbox_ID: money.Cashbox_ID, Advance_Holder: money.Advance_Holder, Partner_ID: money.Partner_ID, Warehouse_ID: whId }, 'EXP', user);
 }
 
 function saveCashTransfer_(data, user) {
@@ -1421,6 +1564,135 @@ function restoreAll_(data, user) {
   return { success: true, exported_at: backup.exported_at };
 }
 
+/* ====================== الشركاء والقروض ====================== */
+/* رصيد الشريك/المُقرض: موجب = له على الشركة ، سالب = عليه للشركة */
+
+function savePartner_(data) {
+  const name = clean_(data.Name);
+  if (!name) throw new Error('أدخل الاسم');
+  const kind = data.Kind === 'مُقرض' ? 'مُقرض' : 'شريك';
+  const share = kind === 'شريك' ? round_(num_(data.Share), 4) : 0;
+  if (share < 0 || share > 100) throw new Error('النسبة يجب أن تكون بين 0 و 100');
+  const all = readSheet_('Partners');
+  const existing = data.ID ? all.find(p => p.ID === data.ID) : null;
+  if (all.some(p => clean_(p.Name) === name && (!existing || p.ID !== existing.ID))) throw new Error('الاسم موجود بالفعل');
+  const total = all.filter(p => p.Kind === 'شريك' && (!existing || p.ID !== existing.ID)).reduce((s, p) => s + num_(p.Share), 0) + share;
+  if (total > 100.0001) throw new Error('مجموع نسب الشركاء أكبر من 100%');
+  const obj = { Name: name, Kind: kind, Share: share, Phone: clean_(data.Phone), Opening_Balance: round_(num_(data.Opening_Balance), 2), Notes: clean_(data.Notes) };
+  if (existing) {
+    if (existing.Kind !== kind && partnerUsed_(existing.ID)) throw new Error('لا يمكن تغيير النوع بعد تسجيل حركات');
+    updateRow_('Partners', existing._row, obj);
+    return { success: true, id: existing.ID };
+  }
+  obj.ID = newId_('PRT');
+  obj.Created_At = new Date();
+  appendObj_('Partners', obj);
+  return { success: true, id: obj.ID };
+}
+
+function partnerUsed_(id) {
+  return ['Transactions', 'Payments', 'Expenses', 'PartnerTx'].some(n => readSheet_(n).some(r => String(r.Partner_ID) === String(id)));
+}
+
+function deletePartner_(data, user) {
+  const p = findById_('Partners', data.id);
+  if (!p) throw new Error('غير موجود');
+  if (partnerUsed_(p.ID) || Math.abs(num_(p.Opening_Balance)) > 0.001) throw new Error('لا يمكن الحذف: توجد حركات أو رصيد مسجل');
+  return deleteById_('Partners', p.ID, user);
+}
+
+function savePartnerTx_(data, user) {
+  if (data.ID) {
+    const old = findById_('PartnerTx', data.ID);
+    if (old && old.Type === 'أرباح') throw new Error('توزيع الأرباح لا يُعدّل، احذفه وأعد التوزيع');
+    return editWithRollback_('PartnerTx', data, user, removePartnerTx_, createPartnerTx_, partnerTxInput_);
+  }
+  return createPartnerTx_(data, user, {});
+}
+
+function partnerTxInput_(r) {
+  return { Partner_ID: r.Partner_ID, Type: r.Type, Amount: r.Amount, Cashbox_ID: r.Cashbox_ID, Material_ID: r.Material_ID, Qty: r.Qty, Warehouse_ID: r.Warehouse_ID, Date: r.Date, Notes: r.Notes };
+}
+
+function createPartnerTx_(data, user, opts) {
+  const p = findById_('Partners', data.Partner_ID);
+  if (!p) throw new Error('اختر الشريك / المُقرض');
+  const type = ['إيداع', 'سحب', 'بضاعة'].indexOf(data.Type) >= 0 ? data.Type : '';
+  if (!type) throw new Error('نوع الحركة غير صالح');
+  if (type === 'بضاعة' && p.Kind !== 'شريك') throw new Error('سحب البضاعة للشركاء فقط');
+  const amount = round_(num_(data.Amount), 2);
+  const obj = { Date: dateOf_(data.Date), Partner_ID: p.ID, Type: type, Amount: amount, Cashbox_ID: '', Material_ID: '', Material_Name: '', Qty: '', Warehouse_ID: '', Cost_Value: '', Notes: clean_(data.Notes) };
+  if (type === 'بضاعة') {
+    const mat = findById_('Materials', data.Material_ID);
+    if (!mat) throw new Error('اختر الصنف');
+    const wh = resolveWarehouse_(data.Warehouse_ID);
+    const qty = round_(num_(data.Qty));
+    if (qty <= 0) throw new Error('أدخل الكمية');
+    if (amount < 0) throw new Error('أدخل قيمة البضاعة');
+    const available = stockQty_(mat.ID, wh.ID);
+    if (qty > available + 0.0001) throw new Error('المتاح من ' + mat.Name + ' في ' + wh.Name + ' هو ' + available + ' ' + mat.Unit + ' فقط');
+    const avg = num_(mat.Avg_Cost) || num_(mat.Buy_Price);
+    adjustStock_(mat.ID, wh.ID, -qty);
+    Object.assign(obj, { Material_ID: mat.ID, Material_Name: mat.Name, Qty: qty, Warehouse_ID: wh.ID, Cost_Value: round_(qty * avg, 2) });
+  } else {
+    if (amount <= 0) throw new Error('أدخل المبلغ');
+    const cbId = clean_(data.Cashbox_ID) || generalCashboxId_();
+    if (!findById_('Cashboxes', cbId)) throw new Error('الخزنة غير موجودة');
+    obj.Cashbox_ID = cbId;
+  }
+  stamp_(obj, opts, 'PTX', user);
+  appendObj_('PartnerTx', obj);
+  return { success: true, id: obj.ID };
+}
+
+function removePartnerTx_(r) {
+  if (r.Type === 'بضاعة') adjustStock_(r.Material_ID, r.Warehouse_ID, num_(r.Qty));
+  deleteRow_('PartnerTx', findById_('PartnerTx', r.ID)._row);
+}
+
+function deletePartnerTx_(id, user) {
+  const r = findById_('PartnerTx', id);
+  if (!r) throw new Error('الحركة غير موجودة');
+  if (r.Type === 'أرباح') {
+    const rows = readSheet_('PartnerTx').filter(x => x.Type === 'أرباح' && String(x.Batch_ID) === String(r.Batch_ID));
+    audit_(user, 'حذف', 'PartnerTx', r.Batch_ID, rows, null);
+    rows.slice().reverse().forEach(x => deleteRow_('PartnerTx', findById_('PartnerTx', x.ID)._row));
+    saveSetting_('Profit_Distributed_To', lastDistribution_());
+    return { success: true };
+  }
+  audit_(user, 'حذف', 'PartnerTx', r.ID, r, null);
+  removePartnerTx_(r);
+  return { success: true };
+}
+
+/** آخر يوم تم توزيع أرباحه (من التوزيعات الحالية أو من فترات مقفلة) */
+function lastDistribution_() {
+  let last = dayKey_(settingValue_('Profit_Closed_To'));
+  readSheet_('PartnerTx').filter(x => x.Type === 'أرباح').forEach(x => { const k = dayKey_(x.Period_To); if (k > last) last = k; });
+  return last;
+}
+
+/** توزيع صافي ربح فترة على الشركاء حسب نسبهم */
+function distributeProfit_(data, user) {
+  const from = dayKey_(data.From), to = dayKey_(data.To);
+  if (!from || !to || from > to) throw new Error('حدد الفترة');
+  const last = lastDistribution_();
+  if (last && from <= last) throw new Error('تم توزيع أرباح حتى ' + last + '، ابدأ من اليوم التالي');
+  const profit = round_(num_(data.Profit), 2);
+  if (!profit) throw new Error('لا يوجد ربح أو خسارة للتوزيع');
+  const partners = readSheet_('Partners').filter(p => p.Kind === 'شريك' && num_(p.Share) > 0);
+  if (!partners.length) throw new Error('حدد نسب الشركاء أولاً');
+  const batch = newId_('DIST');
+  const date = dayOf_(to);
+  partners.forEach((p, i) => {
+    appendObj_('PartnerTx', { ID: batch + '-' + (i + 1), Batch_ID: batch, Date: date, Partner_ID: p.ID, Type: 'أرباح', Amount: round_(profit * num_(p.Share) / 100, 2),
+      Period_From: dayOf_(from), Period_To: dayOf_(to), Notes: clean_(data.Notes) || ('صافي ربح ' + from + ' إلى ' + to + ' = ' + profit + ' × ' + num_(p.Share) + '%'), User: user.username });
+  });
+  saveSetting_('Profit_Distributed_To', to);
+  audit_(user, 'توزيع أرباح', 'PartnerTx', batch, null, { from: from, to: to, profit: profit });
+  return { success: true, id: batch };
+}
+
 /* ====================== إقفال الفترة ====================== */
 
 function closePeriod_(data, user) {
@@ -1437,10 +1709,13 @@ function closePeriod_(data, user) {
   if (!total) throw new Error('لا توجد عمليات حتى هذا التاريخ');
 
   const general = generalCashboxId_();
-  const cbOf = r => clean_(r.Advance_Holder) ? '' : (clean_(r.Cashbox_ID) || general);
-  const cbD = {}, partyD = {}, holderD = {}, workerD = {};
+  const cbOf = r => clean_(r.Advance_Holder) || clean_(r.Partner_ID) ? '' : (clean_(r.Cashbox_ID) || general);
+  const cbD = {}, partyD = {}, holderD = {}, workerD = {}, partnerD = {};
   const add = (m, k, v) => { k = clean_(k); if (!k || !v) return; m[k] = (m[k] || 0) + v; };
-  const out = (r, amount) => { if (clean_(r.Advance_Holder)) add(holderD, r.Advance_Holder, -amount); else add(cbD, cbOf(r), -amount); };
+  // صرف: من الخزنة أو العهدة أو من جيب الشريك (يصبح له على الشركة)
+  const out = (r, amount) => { if (clean_(r.Partner_ID)) add(partnerD, r.Partner_ID, amount); else if (clean_(r.Advance_Holder)) add(holderD, r.Advance_Holder, -amount); else add(cbD, cbOf(r), -amount); };
+  // قبض: في الخزنة أو استلمه الشريك لحسابه (يصبح عليه للشركة)
+  const inn = (r, amount) => { if (clean_(r.Partner_ID)) add(partnerD, r.Partner_ID, -amount); else add(cbD, cbOf(r), amount); };
 
   const materials = {};
   readSheet_('Materials').forEach(m => { materials[m.ID] = m; });
@@ -1453,6 +1728,8 @@ function closePeriod_(data, user) {
     waste: { count: 0, value: 0 },
     transfers: { count: 0, total: 0 },
     advances: { issued: 0, returned: 0 },
+    sorting: { count: 0, inputQty: 0, inputCost: 0, outputValue: 0, wasteQty: 0, gain: 0 },
+    partners: { deposits: 0, withdrawals: 0, paidForCompany: 0, collected: 0, goodsValue: 0, goodsCost: 0, distributed: 0 },
     attendance: old.Attendance.length,
     byMaterial: {},
     records: {}
@@ -1474,13 +1751,15 @@ function closePeriod_(data, user) {
     const firstLine = !invSeen[inv];
     invSeen[inv] = true;
     if (t.Type === 'بيع') {
-      add(cbD, cbOf(t), paid);
+      inn(t, paid);
+      if (clean_(t.Partner_ID)) S.partners.collected += paid;
       add(partyD, t.Party, due);
       S.sales.count++; S.sales.total += tot; S.sales.paid += paid; S.sales.cost += num_(t.Cost_Total);
       if (firstLine) S.sales.invoices++;
       mr.sellQty += num_(t.Qty); mr.sellValue += tot;
     } else {
       out(t, paid);
+      if (clean_(t.Partner_ID)) S.partners.paidForCompany += paid;
       add(partyD, t.Party, -due);
       S.purchases.count++; S.purchases.total += tot; S.purchases.paid += paid;
       if (firstLine) S.purchases.invoices++;
@@ -1490,13 +1769,15 @@ function closePeriod_(data, user) {
   old.Payments.forEach(p => {
     seen(p.Date);
     const a = num_(p.Amount);
-    if (p.Type === 'قبض') { add(cbD, cbOf(p), a); add(partyD, p.Party, -a); S.payments.receiptsCount++; S.payments.receipts += a; }
+    if (clean_(p.Partner_ID)) { if (p.Type === 'قبض') S.partners.collected += a; else S.partners.paidForCompany += a; }
+    if (p.Type === 'قبض') { inn(p, a); add(partyD, p.Party, -a); S.payments.receiptsCount++; S.payments.receipts += a; }
     else { out(p, a); add(partyD, p.Party, a); S.payments.paymentsCount++; S.payments.payments += a; }
   });
   old.Expenses.forEach(e => {
     seen(e.Date);
     const a = num_(e.Amount);
     out(e, a);
+    if (clean_(e.Partner_ID)) S.partners.paidForCompany += a;
     const cat = clean_(e.Category) || 'غير مصنف';
     S.expenses.count++; S.expenses.total += a;
     S.expenses.byCategory[cat] = (S.expenses.byCategory[cat] || 0) + a;
@@ -1528,10 +1809,29 @@ function closePeriod_(data, user) {
     S.waste.value += num_(m.Cost_Value);
     if (num_(m.Waste_Qty)) { S.waste.count++; matRow(m.Material_ID, m.Material_Name).wasteQty += num_(m.Waste_Qty); }
   });
+  const batches = {};
+  old.Sorts.forEach(r => {
+    seen(r.Date);
+    batches[r.Batch_ID] = true;
+    if (r.Role === 'خام') { S.sorting.inputQty += num_(r.Qty); S.sorting.inputCost += num_(r.Value); S.sorting.wasteQty += num_(r.Waste_Qty); }
+    else S.sorting.outputValue += num_(r.Value);
+  });
+  S.sorting.count = Object.keys(batches).length;
+  S.sorting.gain = S.sorting.outputValue - S.sorting.inputCost;
+  let distTo = dayKey_(settingValue_('Profit_Closed_To'));
+  old.PartnerTx.forEach(r => {
+    seen(r.Date);
+    const a = num_(r.Amount);
+    const cb = clean_(r.Cashbox_ID) || general;
+    if (r.Type === 'إيداع') { add(cbD, cb, a); add(partnerD, r.Partner_ID, a); S.partners.deposits += a; }
+    else if (r.Type === 'سحب') { add(cbD, cb, -a); add(partnerD, r.Partner_ID, -a); S.partners.withdrawals += a; }
+    else if (r.Type === 'بضاعة') { add(partnerD, r.Partner_ID, -a); S.partners.goodsValue += a; S.partners.goodsCost += num_(r.Cost_Value); }
+    else if (r.Type === 'أرباح') { add(partnerD, r.Partner_ID, a); S.partners.distributed += a; const k = dayKey_(r.Period_To); if (k > distTo) distTo = k; }
+  });
   S.sales.profit = S.sales.total - S.sales.cost;
-  S.netProfit = S.sales.profit - S.expenses.total - S.salaries.cost - S.waste.value;
+  S.netProfit = S.sales.profit - S.expenses.total - S.salaries.cost - S.waste.value + S.sorting.gain + S.partners.goodsValue - S.partners.goodsCost;
 
-  const balances = { cashboxes: {}, parties: {}, holders: {}, workers: {} };
+  const balances = { cashboxes: {}, parties: {}, holders: {}, workers: {}, partners: {} };
   readSheet_('Cashboxes').slice().forEach(c => {
     if (cbD[c.ID]) updateRow_('Cashboxes', c._row, { Opening_Balance: round_(num_(c.Opening_Balance) + cbD[c.ID], 2) });
     balances.cashboxes[c.Name] = round_(num_(c.Opening_Balance) + (cbD[c.ID] || 0), 2);
@@ -1547,6 +1847,12 @@ function closePeriod_(data, user) {
   readSheet_('Workers').slice().forEach(w => {
     if (workerD[w.ID]) updateRow_('Workers', w._row, { Opening_Balance: round_(num_(w.Opening_Balance) + workerD[w.ID], 2) });
   });
+  readSheet_('Partners').slice().forEach(p => {
+    const bal = round_(num_(p.Opening_Balance) + (partnerD[p.ID] || 0), 2);
+    if (partnerD[p.ID]) updateRow_('Partners', p._row, { Opening_Balance: bal });
+    if (bal || partnerD[p.ID]) balances.partners[p.Name] = bal;
+  });
+  if (distTo) saveSetting_('Profit_Closed_To', distTo);
 
   PERIOD_SHEETS.forEach(n => {
     if (old[n].length) rewriteRows_(n, all[n].filter(r => !isOld(r)));

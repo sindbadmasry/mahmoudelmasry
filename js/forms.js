@@ -1,6 +1,6 @@
 window.KhordaParts.push(() => ({
     /* ---------- تعديل أي سجل (للمدير) ---------- */
-    deleteActionOf(type) { return { inv: 'deleteInvoice', tx: 'deleteTransaction', move: 'deleteStockMove', pay: 'deletePayment', exp: 'deleteExpense', adv: 'deleteAdvance', ct: 'deleteCashTransfer', wtx: 'deleteWorkerTx' }[type]; },
+    deleteActionOf(type) { return { inv: 'deleteInvoice', tx: 'deleteTransaction', move: 'deleteStockMove', pay: 'deletePayment', exp: 'deleteExpense', adv: 'deleteAdvance', ct: 'deleteCashTransfer', wtx: 'deleteWorkerTx', sort: 'deleteSort', ptx: 'deletePartnerTx' }[type]; },
     openEdit(ref) {
       const r = ref.rec;
       this.ledger.show = false;
@@ -10,6 +10,8 @@ window.KhordaParts.push(() => ({
       else if (ref.type === 'exp') this.openExpenseModal('', r);
       else if (ref.type === 'adv') this.openAdvanceModal(r.Type, '', '', r);
       else if (ref.type === 'ct') this.openCashTransferModal(r);
+      else if (ref.type === 'sort') this.openSortModal(r);
+      else if (ref.type === 'ptx') this.openPtxModal(null, r.Type, r);
       else if (ref.type === 'wtx') { const w = this.workerById(r.Worker_ID); if (r.Type === 'راتب') this.openSalaryModal(w, r); else this.openWtxModal(w, r.Type, r); }
     },
 
@@ -42,7 +44,7 @@ window.KhordaParts.push(() => ({
       if (type === 'بيع' && this.invForm.Source.startsWith('ADV:')) this.invForm.Source = 'CB:' + this.whCashbox(this.invForm.Warehouse_ID);
       this.invForm.lines.forEach(l => this.onLineMaterial(l));
     },
-    onInvWarehouseChange() { if (!this.invForm.Source.startsWith('ADV:')) this.invForm.Source = 'CB:' + this.whCashbox(this.invForm.Warehouse_ID); },
+    onInvWarehouseChange() { if (!/^(ADV|PRT):/.test(this.invForm.Source)) this.invForm.Source = 'CB:' + this.whCashbox(this.invForm.Warehouse_ID); },
     lineMat(l) { return this.materialById(l.Material_ID); },
     lineFactor(l) { const p = this.packOf(this.lineMat(l), l.Pack_Name); return p ? this.num(p.Factor) : 1; },
     lineUnitName(l) { return l.Pack_Name || (this.lineMat(l) ? this.lineMat(l).Unit : 'وحدة'); },

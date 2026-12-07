@@ -61,6 +61,43 @@
         <p x-show="!holders.length" class="text-center text-slate-400 text-xs font-bold">لا توجد سلف مسجلة</p>
       </div>
 
+      <div x-show="isAdmin" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <div class="flex justify-between items-start gap-2">
+          <div>
+            <p class="font-black"><i class="fa-solid fa-handshake ml-1 text-indigo-600"></i> الشركاء والقروض</p>
+            <p class="text-[10px] font-bold text-slate-400">ما دفعه الشريك من جيبه أو استلمه لحسابه، والقروض من الغير</p>
+          </div>
+          <button @click="partnersReport = true" class="mini bg-indigo-50 text-indigo-700 whitespace-nowrap"><i class="fa-solid fa-chart-pie ml-1"></i> التقرير</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button @click="openPartnerModal(null, 'شريك')" class="p-2 bg-indigo-600 text-white rounded-xl font-black text-[11px]">+ شريك</button>
+          <button @click="openPartnerModal(null, 'مُقرض')" class="p-2 bg-orange-50 text-orange-700 rounded-xl font-black text-[11px]">+ مُقرض</button>
+          <button @click="openDistribute()" class="p-2 bg-emerald-50 text-emerald-700 rounded-xl font-black text-[11px]">توزيع الأرباح</button>
+        </div>
+        <div x-show="partnersOnly.length" class="p-3 bg-indigo-50 rounded-2xl flex justify-between items-center">
+          <span class="text-xs font-black text-indigo-800" x-text="'أرباح لم توزع بعد (من ' + undistributedFrom + ')'"></span>
+          <span class="font-black text-indigo-800 tabular-nums" x-text="fmt(undistributed) + ' ج'"></span>
+        </div>
+        <template x-for="p in partners" :key="p.ID">
+          <div class="p-3 bg-slate-50 rounded-2xl">
+            <div class="flex justify-between items-center">
+              <p class="font-black text-sm"><i class="fa-solid ml-1 text-slate-400" :class="p.Kind === 'شريك' ? 'fa-user-group' : 'fa-hand-holding-dollar'"></i><span x-text="p.Name"></span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.Kind === 'شريك' ? 'bg-indigo-100 text-indigo-700' : 'bg-orange-100 text-orange-700'" x-text="p.Kind === 'شريك' ? fmt(p.Share) + '%' : 'قرض'"></span></p>
+              <p class="font-black tabular-nums text-sm" :class="partnerBalance(p.ID) > 0.001 ? 'text-indigo-700' : (partnerBalance(p.ID) < -0.001 ? 'text-rose-600' : 'text-slate-400')" x-text="partnerText(partnerBalance(p.ID))"></p>
+            </div>
+            <div class="flex gap-2 mt-2">
+              <button @click="openLedger('partner', p.ID)" class="flex-1 py-1.5 bg-white text-slate-700 rounded-lg text-[10px] font-black">كشف حساب</button>
+              <button @click="openPtxModal(p, 'إيداع')" class="flex-1 py-1.5 bg-white text-emerald-700 rounded-lg text-[10px] font-black" x-text="p.Kind === 'شريك' ? 'إيداع' : 'استلام قرض'"></button>
+              <button @click="openPtxModal(p, 'سحب')" class="flex-1 py-1.5 bg-white text-rose-700 rounded-lg text-[10px] font-black" x-text="p.Kind === 'شريك' ? 'سحب' : 'سداد'"></button>
+              <button x-show="p.Kind === 'شريك'" @click="openPtxModal(p, 'بضاعة')" class="flex-1 py-1.5 bg-white text-amber-700 rounded-lg text-[10px] font-black">بضاعة</button>
+              <button @click="openPartnerModal(p)" class="px-2 py-1.5 bg-white text-slate-500 rounded-lg text-[10px]"><i class="fa-solid fa-pen"></i></button>
+              <button @click="confirmDelete('deletePartner', p.ID, 'حذف ' + p.Name + '؟')" class="px-2 py-1.5 bg-white text-rose-500 rounded-lg text-[10px]"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+        <p x-show="!partners.length" class="text-center text-slate-400 text-xs font-bold">لا يوجد شركاء أو قروض مسجلة</p>
+      </div>
+
       <div class="bg-white rounded-3xl shadow-sm">
         <p class="p-4 font-black text-sm border-b"><i class="fa-solid fa-clock-rotate-left ml-1 text-amber-600"></i> آخر التحويلات والسلف</p>
         <template x-for="r in recentCashMoves" :key="r.ID">
