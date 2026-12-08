@@ -98,3 +98,19 @@
   </div>
 </div>
 
+
+<!-- ===================== ملف PDF جاهز ===================== -->
+<div x-show="pdfW.show" x-cloak @click.self="pdfW.show = false" class="fixed inset-0 z-[2650] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-sm rounded-[2rem] p-6 space-y-3 text-center">
+    <i class="fa-solid fa-file-pdf text-5xl text-rose-600"></i>
+    <p class="font-black">ملف PDF جاهز</p>
+    <p class="text-[11px] font-bold text-slate-400 break-all" x-text="pdfW.name"></p>
+    <button x-show="pdfW.canShare" @click="sharePdf()" class="w-full py-3 bg-emerald-600 text-white rounded-2xl font-black"><i class="fa-brands fa-whatsapp ml-1"></i> مشاركة (واتساب وغيره)</button>
+    <p x-show="!pdfW.canShare" class="text-[11px] font-bold text-slate-500">هذا المتصفح لا يدعم مشاركة الملفات مباشرة؛ نزّل الملف ثم أرسله من واتساب.</p>
+    <div class="grid grid-cols-2 gap-2">
+      <button @click="downloadPdf()" class="py-2.5 bg-slate-100 rounded-2xl font-black text-sm"><i class="fa-solid fa-download ml-1"></i> تنزيل</button>
+      <a :href="pdfW.url" target="_blank" class="py-2.5 bg-slate-100 rounded-2xl font-black text-sm"><i class="fa-solid fa-eye ml-1"></i> عرض</a>
+    </div>
+    <button @click="pdfW.show = false" class="w-full py-2.5 bg-slate-800 text-white rounded-2xl font-black text-sm">إغلاق</button>
+  </div>
+</div>

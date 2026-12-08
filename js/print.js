@@ -1,23 +1,197 @@
 window.KhordaParts.push(() => ({
     /* ---------- الطباعة ---------- */
+    /* ستايل الطباعة الملون (نفسه في نافذة الطباعة وملف PDF) */
+    printCss(s) {
+      return `${s}{font-family:'Cairo',Tahoma,Arial,sans-serif;color:#1e293b;direction:rtl;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        ${s} .pd-head{background:#d97706;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:8px;text-align:center}
+        ${s} .pd-head h2{margin:0;color:#fff;font-size:22px}${s} .pd-head p{margin:2px 0 0;color:#fff;font-size:12px;text-align:center}
+        ${s} h2,${s} h3{margin:6px 0;text-align:center}${s} h3{color:#b45309;font-size:18px}
+        ${s} table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+        ${s} td,${s} th{border:1px solid #cbd5e1;padding:6px;text-align:center}
+        ${s} th{background:#fef3c7;color:#92400e;font-weight:800}${s} tr:nth-child(even) td{background:#f8fafc}
+        ${s} td.blank{background:#fff;min-width:80px}
+        ${s} .muted{color:#64748b;font-size:12px;text-align:center}${s} .total{font-size:18px;font-weight:bold;color:#065f46}
+        ${s} .sign{display:flex;justify-content:space-between;margin-top:40px;font-weight:700}
+        ${s} .pd-foot{margin-top:18px;padding-top:6px;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:10px;text-align:center}`;
+    },
     printHtml(title, body) {
+      if (this._pdfNext) { this._pdfNext = false; return this.makePdf(title, body); }
+      const css = this.printCss('body') + 'body{padding:16px;max-width:800px;margin:auto}';
       if (this.isNative && this.fsPlugin) {
-        const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${this.escape(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:16px;max-width:800px;margin:auto;color:#111}h2,h3{margin:4px 0;text-align:center}table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{border:1px solid #999;padding:6px;text-align:center}.muted{color:#555;font-size:12px;text-align:center}.total{font-size:18px;font-weight:bold}.sign{display:flex;justify-content:space-between;margin-top:40px}</style></head><body>${body}</body></html>`;
+        const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${this.escape(title)}</title><style>${css}</style></head><body>${body}</body></html>`;
         this.saveFile('prints/' + this.safeName(title) + '-' + Date.now() + '.html', new Blob([html], { type: 'text/html' }), true);
         return;
       }
       const w = window.open('', '_blank');
       if (!w) return this.notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
       w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${this.escape(title)}</title>
-        <style>body{font-family:Tahoma,Arial,sans-serif;padding:16px;max-width:800px;margin:auto;color:#111}h2,h3{margin:4px 0;text-align:center}
-        table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{border:1px solid #999;padding:6px;text-align:center}
-        .muted{color:#555;font-size:12px;text-align:center}.total{font-size:18px;font-weight:bold}.sign{display:flex;justify-content:space-between;margin-top:40px}</style></head>
+        <style>${css}</style></head>
         <body>${body}<script>window.onload=function(){window.print()}<\/script></body></html>`);
       w.document.close();
     },
     printHeader() {
       const phone = this.setting('Shop_Phone', '');
-      return `<h2>${this.escape(this.shopName)}</h2>${phone ? `<p class="muted">${this.escape(phone)}</p>` : ''}`;
+      return `<div class="pd-head"><h2>${this.escape(this.shopName)}</h2>${phone ? `<p>${this.escape(phone)}</p>` : ''}</div>`;
+    },
+
+    /* ---------- ملف PDF ملون للمشاركة (واتساب وغيره) ---------- */
+    asPdf(fn) { this._pdfNext = true; try { fn(); } finally { this._pdfNext = false; } },
+    async makePdf(title, body) {
+      if (this.loading) return;
+      if (!document.getElementById('pdfStyle')) {
+        const st = document.createElement('style'); st.id = 'pdfStyle';
+        st.textContent = this.printCss('.pdf-render') + '.pdf-render{position:fixed;top:0;left:-10000px;width:780px;background:#fff;padding:0;z-index:-1}.pdf-render .pd{padding:16px;background:#fff}';
+        document.head.appendChild(st);
+      }
+      this.loading = true; this.loadingText = 'جاري تجهيز ملف PDF...';
+      const box = document.createElement('div');
+      box.className = 'pdf-render';
+      const now = new Date();
+      box.innerHTML = '<div class="pd">' + body + '<div class="pd-foot">صدر ' + this.escape(this.today() + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) + ' · ' + this.escape(this.user.username) + '</div></div>';
+      document.body.appendChild(box);
+      try {
+        await this.loadScript('vendor/html2pdf/html2pdf.bundle.min.js');
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        let blob;
+        try { blob = await this.nativePdf(box.firstElementChild); }
+        catch (err) { blob = await this.canvasPdf(box); }
+        const name = this.safeName(title) + ' ' + this.today() + '.pdf';
+        if (this.isNative && this.fsPlugin) { await this.saveFile('pdf/' + name, blob, true); return; }
+        const file = new File([blob], name, { type: 'application/pdf' });
+        if (this.pdfW.url) URL.revokeObjectURL(this.pdfW.url);
+        this.pdfW = { show: true, file, name, title, url: URL.createObjectURL(blob), canShare: !!(navigator.canShare && navigator.canShare({ files: [file] })) };
+      } catch (e) {
+        this.notify('تعذّر إنشاء ملف PDF: ' + (e.message || e), 'error');
+      } finally {
+        box.remove();
+        this.loading = false; this.loadingText = '';
+      }
+    },
+    async toDataUrl(url) {
+      const blob = await (await fetch(url)).blob();
+      return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+    },
+    async pdfFonts() {
+      if (this._pdfFonts) return this._pdfFonts;
+      let fonts = '';
+      for (const w of [400, 700, 900]) {
+        for (const [sub, range] of [['arabic', 'U+0600-06FF,U+0750-077F,U+200C-200E,U+FB50-FDFF,U+FE70-FEFC'], ['latin', 'U+0000-00FF,U+2000-206F,U+20AC,U+2212']]) {
+          const data = await this.toDataUrl('vendor/cairo/cairo-' + sub + '-' + w + '-normal.woff2');
+          fonts += "@font-face{font-family:'Cairo';font-weight:" + w + ';src:url(' + data + ") format('woff2');unicode-range:" + range + ';}';
+        }
+      }
+      return (this._pdfFonts = fonts);
+    },
+    async newJsPdf() {
+      return html2pdf().set({ jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, html2canvas: { scale: 1 } }).from(document.createElement('div')).toPdf().get('pdf');
+    },
+    /** يرسم التقرير بمحرك المتصفح نفسه (نص عربي سليم) ثم يقسّمه على صفحات A4 بدون قطع السطور */
+    async nativePdf(el) {
+      const W = el.offsetWidth, H = el.scrollHeight, S = Math.max(1, Math.min(2, 32000 / H));
+      const top0 = el.getBoundingClientRect().top, left0 = el.getBoundingClientRect().left;
+      const rects = [...el.querySelectorAll('tr, h2, h3, p, .pd-head, .sign, .pd-foot')]
+        .map(x => { const r = x.getBoundingClientRect(); return { t: r.top - top0, b: r.bottom - top0 }; });
+      const M = { t: 10, x: 8, b: 10 };
+      const pageW = 210 - 2 * M.x, pageH = 297 - M.t - M.b;
+      const pagePx = Math.floor(W * pageH / pageW);
+      // رأس الجدول يتكرر أعلى كل صفحة يبدأ فيها الجدول من المنتصف
+      const heads = [...el.querySelectorAll('table')].map(t => {
+        const r = t.getBoundingClientRect(), first = t.rows[0], th = first && first.querySelector('th') ? first.getBoundingClientRect() : null;
+        return th ? { b: r.bottom - top0, ht: th.top - top0, hh: th.height } : null;
+      }).filter(Boolean);
+      const headAt = y => heads.find(h => y > h.ht + h.hh + 1 && y < h.b - 1);
+      const cuts = [0], pageHead = [null];
+      while (H - cuts[cuts.length - 1] > pagePx - (pageHead[pageHead.length - 1] ? pageHead[pageHead.length - 1].hh : 0)) {
+        const start = cuts[cuts.length - 1], ph = pageHead[pageHead.length - 1];
+        let cut = start + pagePx - (ph ? ph.hh : 0), moved = true;
+        while (moved) { moved = false; for (const r of rects) if (r.t < cut - 1 && r.b > cut + 1 && r.t > start + 40) { cut = r.t; moved = true; } }
+        cut = Math.floor(cut);
+        cuts.push(cut); pageHead.push(headAt(cut) || null);
+      }
+      cuts.push(H);
+      const clone = el.cloneNode(true);
+      const PROPS = ['display', 'box-sizing', 'width', 'min-width', 'max-width', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+        'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-top', 'border-right', 'border-bottom', 'border-left',
+        'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius',
+        'background-color', 'color', 'font-family', 'font-size', 'font-weight', 'line-height', 'text-align',
+        'direction', 'white-space', 'vertical-align', 'flex-grow', 'flex-shrink', 'flex-basis', 'flex-direction', 'flex-wrap',
+        'row-gap', 'column-gap', 'align-items', 'justify-content', 'opacity', 'overflow', 'border-collapse', 'height'];
+      const src = [el, ...el.querySelectorAll('*')], dst = [clone, ...clone.querySelectorAll('*')];
+      src.forEach((o, i) => { const cs = getComputedStyle(o); dst[i].setAttribute('style', PROPS.map(k => k + ':' + cs.getPropertyValue(k)).join(';')); dst[i].removeAttribute('class'); });
+      clone.style.width = W + 'px';
+      for (const img of clone.querySelectorAll('img')) img.setAttribute('src', await this.toDataUrl(img.getAttribute('src')));
+      const css = (await this.pdfFonts()).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W * S + '" height="' + H * S + '" viewBox="0 0 ' + W + ' ' + H + '">' +
+        '<foreignObject x="0" y="0" width="' + W + '" height="' + H + '"><div xmlns="http://www.w3.org/1999/xhtml" style="width:' + W + 'px;background:#fff">' +
+        '<style>' + css + '</style>' + new XMLSerializer().serializeToString(clone) + '</div></foreignObject></svg>';
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('svg')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+      if (img.decode) await img.decode().catch(() => {});
+      await new Promise(r => setTimeout(r, 60));
+      // نقطة للتأكد أن المتصفح رسم الرأس البرتقالي فعلاً، وإلا نستخدم الطريقة البديلة
+      const hd0 = el.querySelector('.pd-head'), hr = hd0 && hd0.getBoundingClientRect();
+      const probe = hr ? { x: hr.left - left0 + 6, y: hr.top - top0 + hr.height / 2 } : null;
+      const pdf = await this.newJsPdf();
+      const blank = pdf.internal.getNumberOfPages();
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const y = cuts[i], ph = pageHead[i], hd = ph ? ph.hh : 0, h = cuts[i + 1] - y + hd;
+        const c = document.createElement('canvas');
+        c.width = W * S; c.height = Math.ceil(h * S);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        if (ph) ctx.drawImage(img, 0, ph.ht * S, W * S, hd * S, 0, 0, W * S, hd * S);
+        ctx.drawImage(img, 0, y * S, W * S, (h - hd) * S, 0, hd * S, W * S, (h - hd) * S);
+        if (i === 0 && probe) {
+          const px = ctx.getImageData(Math.round(probe.x * S), Math.round(probe.y * S), 1, 1).data;
+          if (!(px[0] > 180 && px[2] < 120 && px[0] - px[2] > 100)) throw new Error('render check failed');
+        }
+        pdf.addPage('a4', 'portrait');
+        pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', M.x, M.t, pageW, h * pageW / W);
+      }
+      for (let k = blank; k >= 1; k--) pdf.deletePage(k);
+      return pdf.output('blob');
+    },
+    /* البديل: html2pdf مع وضع كل كلمة في عنصر مستقل حتى لا تضيع المسافات العربية */
+    async canvasPdf(box) {
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), nodes = [];
+      while (walker.nextNode()) if (/\S/.test(walker.currentNode.nodeValue) && /\s/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
+      nodes.forEach(n => {
+        const frag = document.createDocumentFragment();
+        n.nodeValue.split(/(\s+)/).forEach(part => { if (!part) return; const sp = document.createElement('span'); sp.textContent = /^\s+$/.test(part) ? ' ' : part; frag.appendChild(sp); });
+        n.parentNode.replaceChild(frag, n);
+      });
+      return html2pdf().set({
+        margin: [10, 8, 10, 8], image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'h3', '.pd-head', '.sign'] }
+      }).from(box.firstElementChild).outputPdf('blob');
+    },
+    async sharePdf() {
+      try { await navigator.share({ files: [this.pdfW.file], title: this.pdfW.title }); }
+      catch (e) { if (e.name !== 'AbortError') this.notify('تعذّرت المشاركة، نزّل الملف ثم أرسله من واتساب', 'error'); }
+    },
+    downloadPdf() { this.download(this.pdfW.file, this.pdfW.name); },
+
+    /* ---------- كشف الجرد: الرصيد الدفتري + عمود فاضي للجرد الفعلي ---------- */
+    printStockCount() {
+      const e = s => this.escape(s);
+      const mats = this.filteredMaterials;
+      if (!mats.length) return this.notify('لا توجد أصناف للطباعة', 'error');
+      const whs = this.stockWh ? [this.stockWh] : this.myWarehouses.map(w => w.ID);
+      const sections = whs.map((wh, k) => {
+        const rows = mats.map((m, i) => {
+          const q = this.stockIn(m.ID, wh);
+          const pk = this.packs(m)[0];
+          const packTxt = pk && this.num(pk.Factor) > 0 ? this.fmt(Math.floor(q / this.num(pk.Factor) * 100) / 100) + ' ' + e(pk.Name) : '';
+          return `<tr><td>${i + 1}</td><td style="text-align:right"><b>${e(m.Name)}</b>${m.Category ? `<br><small>${e(m.Category)}</small>` : ''}</td><td><b>${this.fmt(q)}</b> ${e(m.Unit)}${packTxt ? `<br><small>${packTxt}</small>` : ''}</td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>`;
+        }).join('');
+        return `${k ? '<div style="break-before:page;page-break-before:always"></div>' : ''}${this.printHeader()}<h3>كشف جرد — ${e(this.whName(wh))}</h3>
+          <p class="muted">تاريخ الجرد: ${this.today()}${this.stockCat ? ' — التصنيف: ' + e(this.stockCat) : ''} — عدد الأصناف: ${mats.length}</p>
+          <table><tr><th>#</th><th>الصنف</th><th>الرصيد الدفتري</th><th>الجرد الفعلي</th><th>الفرق</th><th>ملاحظات</th></tr>${rows}</table>
+          <div class="sign"><span>القائم بالجرد: ............</span><span>المراجع: ............</span><span>المدير: ............</span></div>`;
+      }).join('');
+      this.printHtml('كشف جرد ' + (this.stockWh ? this.whName(this.stockWh) : 'المخازن'), sections);
     },
     printInvoice(inv) {
       const e = s => this.escape(s);

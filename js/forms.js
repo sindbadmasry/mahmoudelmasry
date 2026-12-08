@@ -39,6 +39,33 @@ window.KhordaParts.push(() => ({
       }
       this.invModal.show = true;
     },
+    /* ---------- اختيار عدة أصناف مرة واحدة ---------- */
+    openPicker() {
+      const have = new Set(this.invForm.lines.filter(l => l.Material_ID).map(l => l.Material_ID));
+      const rows = this.sortedMaterials.filter(m => !have.has(m.ID)).map(m => ({ id: m.ID, qty: '', pack: '' }));
+      if (!rows.length) return this.notify('كل الأصناف مضافة بالفعل', 'error');
+      this.pickW = { show: true, q: '', rows };
+    },
+    get pickRows() {
+      const q = this.pickW.q.trim().toLowerCase();
+      return this.pickW.rows.filter(r => { const m = this.materialById(r.id); return m && (!q || String(m.Name).toLowerCase().includes(q) || String(m.Category || '').toLowerCase().includes(q)); });
+    },
+    get pickCount() { return this.pickW.rows.filter(r => this.num(r.qty) > 0).length; },
+    applyPicker() {
+      const chosen = this.pickW.rows.filter(r => this.num(r.qty) > 0);
+      if (!chosen.length) return this.notify('اكتب الكمية أمام الأصناف المطلوبة', 'error');
+      this.invForm.lines = this.invForm.lines.filter(l => l.Material_ID || this.num(l.Qty));
+      chosen.forEach(r => {
+        const l = this.newLine();
+        l.Material_ID = r.id; l.Pack_Name = r.pack;
+        this.onLineMaterial(l);
+        l.Qty = r.qty;
+        this.invForm.lines.push(l);
+      });
+      if (!this.invForm.lines.length) this.invForm.lines.push(this.newLine());
+      this.pickW.show = false;
+      this.notify('تمت إضافة ' + chosen.length + ' صنف');
+    },
     setInvType(type) {
       this.invForm.Type = type;
       if (type === 'بيع' && this.invForm.Source.startsWith('ADV:')) this.invForm.Source = 'CB:' + this.whCashbox(this.invForm.Warehouse_ID);

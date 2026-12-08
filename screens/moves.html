@@ -53,6 +53,7 @@
               </div>
               <div class="flex gap-2 mt-2 justify-end flex-wrap">
                 <button @click="printInvoice(inv)" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+                <button @click="asPdf(() => printInvoice(inv))" class="mini bg-rose-50 text-rose-700"><i class="fa-solid fa-file-pdf ml-1"></i> PDF</button>
                 <button x-show="inv.Truck_No || inv.lines.some(l => l.Gross)" @click="printTicket(inv)" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-ticket ml-1"></i> تذكرة ميزان</button>
                 <button @click="waInvoice(inv)" class="mini bg-emerald-50 text-emerald-700"><i class="fa-brands fa-whatsapp ml-1"></i> واتساب</button>
                 <button x-show="isAdmin" @click="openEdit({type:'inv', rec:inv})" class="mini bg-amber-50 text-amber-700"><i class="fa-solid fa-pen ml-1"></i> تعديل</button>
@@ -114,6 +115,7 @@
               <p x-show="m.Notes" class="text-[11px] text-slate-500 mt-1" x-text="m.Notes"></p>
               <div class="flex gap-2 mt-2 justify-end">
                 <button @click="printMove(m)" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+                <button @click="asPdf(() => printMove(m))" class="mini bg-rose-50 text-rose-700"><i class="fa-solid fa-file-pdf ml-1"></i> PDF</button>
                 <button x-show="isAdmin" @click="openEdit({type:'move', rec:m})" class="mini bg-amber-50 text-amber-700"><i class="fa-solid fa-pen ml-1"></i> تعديل</button>
                 <button x-show="isAdmin" @click="confirmDelete('deleteStockMove', m.ID, 'حذف هذه الحركة؟ سيتم عكس أثرها على المخزون.')" class="mini bg-rose-50 text-rose-600"><i class="fa-solid fa-trash ml-1"></i> حذف</button>
               </div>

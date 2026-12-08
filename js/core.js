@@ -1,7 +1,7 @@
 const API_URL_KEY = 'scrap_api_url';
 const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
 const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
-const APP_VERSION = '5.6.0';
+const APP_VERSION = '5.7.0';
 const SESSION_KEY = 'scrap_session';
 const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
@@ -112,6 +112,8 @@ function scrapApp() {
     companies: [], company: null, coScreen: false, isNative: false, updateInfo: null,
     wizard: { show: false, mode: '', name: '', adminUser: 'admin', pass: '', pass2: '', url: '', status: '', ok: false, cfg: '', cid: '' },
     ownerList: null,
+    pdfW: { show: false, url: '', name: '', title: '', file: null, canShare: false },
+    pickW: { show: false, q: '', rows: [] },
     qrW: { show: false, svg: '', link: '' }, scanW: { show: false, error: '' }, scanStream: null,
     localPhotos: {}, offlineSnaps: [], backupReminder: '', gdrive: { email: '', folderId: '', last: '', token: '', exp: 0 },
     moveModal: { show: false }, moveForm: { Pack_Name: '' },

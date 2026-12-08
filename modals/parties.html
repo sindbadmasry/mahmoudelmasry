@@ -25,6 +25,7 @@
       </div>
       <div class="flex gap-2">
         <button @click="printLedger()" class="p-2 bg-slate-100 rounded-xl text-slate-600"><i class="fa-solid fa-print"></i></button>
+                <button @click="asPdf(() => printLedger())" class="p-2 bg-rose-50 rounded-xl text-rose-700" title="مشاركة PDF"><i class="fa-solid fa-file-pdf"></i></button>
         <button @click="ledger.show = false" class="p-2 text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
       </div>
     </div>

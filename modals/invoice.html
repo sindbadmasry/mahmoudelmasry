@@ -57,7 +57,10 @@
           <p x-show="l.Pack_Name && lineBase(l) > 0" class="text-[11px] font-black text-amber-700" x-text="'= ' + fmt(lineBase(l)) + ' ' + (lineMat(l) ? lineMat(l).Unit : '')"></p>
         </div>
       </template>
-      <button @click="invForm.lines.push(newLine())" class="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-2xl font-black text-sm text-slate-500"><i class="fa-solid fa-plus ml-1"></i> إضافة صنف آخر</button>
+      <div class="grid grid-cols-2 gap-2">
+        <button @click="invForm.lines.push(newLine())" class="py-2.5 border-2 border-dashed border-slate-300 rounded-2xl font-black text-sm text-slate-500"><i class="fa-solid fa-plus ml-1"></i> صنف آخر</button>
+        <button @click="openPicker()" class="py-2.5 border-2 border-dashed border-amber-300 rounded-2xl font-black text-sm text-amber-700"><i class="fa-solid fa-list-check ml-1"></i> عدة أصناف</button>
+      </div>
 
       <template x-for="msg in invShortages" :key="msg"><p class="text-xs font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation ml-1"></i><span x-text="msg"></span></p></template>
       <div class="p-4 bg-slate-900 text-white rounded-2xl flex justify-between items-center">
@@ -165,3 +168,32 @@
   </div>
 </div>
 
+
+<!-- ===================== اختيار عدة أصناف ===================== -->
+<div x-show="pickW.show" x-cloak class="fixed inset-0 z-[600] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col gap-3">
+    <div class="flex justify-between items-center">
+      <h3 class="font-black text-lg"><i class="fa-solid fa-list-check ml-1 text-amber-600"></i> اختيار عدة أصناف</h3>
+      <button @click="pickW.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <input type="text" x-model="pickW.q" placeholder="بحث عن صنف..." class="inp text-sm">
+    <p class="text-[11px] font-bold text-slate-400">اكتب الكمية أمام كل صنف تريده، والسعر يُكتب تلقائياً ويمكن تعديله بعد الإضافة.</p>
+    <div class="overflow-y-auto custom-scrollbar space-y-1.5 flex-1">
+      <template x-for="r in pickRows" :key="r.id">
+        <div class="flex items-center gap-2 p-2 rounded-xl" :class="num(r.qty) > 0 ? 'bg-amber-50' : 'bg-slate-50'">
+          <div class="flex-1 min-w-0">
+            <p class="font-black text-sm truncate" x-text="materialById(r.id).Name"></p>
+            <p class="text-[10px] font-bold text-slate-400" x-text="(materialById(r.id).Category ? materialById(r.id).Category + ' — ' : '') + 'متاح: ' + fmt(stockIn(r.id, invForm.Warehouse_ID)) + ' ' + materialById(r.id).Unit"></p>
+          </div>
+          <select x-show="packs(materialById(r.id)).length" x-model="r.pack" class="inp !w-24 !p-2 text-xs bg-white">
+            <option value="" x-text="materialById(r.id).Unit"></option>
+            <template x-for="p in packs(materialById(r.id))" :key="p.Name"><option :value="p.Name" x-text="p.Name"></option></template>
+          </select>
+          <input type="number" step="any" min="0" x-model="r.qty" placeholder="الكمية" class="inp !w-24 !p-2 text-center bg-white">
+        </div>
+      </template>
+      <p x-show="!pickRows.length" class="text-center text-xs font-bold text-slate-400 py-4">لا توجد أصناف</p>
+    </div>
+    <button @click="applyPicker()" class="w-full py-3.5 bg-amber-600 text-white rounded-2xl font-black" x-text="pickCount ? 'إضافة ' + pickCount + ' صنف' : 'إضافة'"></button>
+  </div>
+</div>

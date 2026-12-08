@@ -28,6 +28,7 @@
           <div class="p-4 border-b flex justify-between items-center">
             <p class="font-black text-sm"><i class="fa-solid fa-chart-pie ml-1 text-amber-600"></i> الإجمالي حسب التصنيف</p>
             <button @click="printExpenses()" class="mini bg-slate-100 text-slate-600"><i class="fa-solid fa-print ml-1"></i> طباعة</button>
+                <button @click="asPdf(() => printExpenses())" class="mini bg-rose-50 text-rose-700"><i class="fa-solid fa-file-pdf ml-1"></i> PDF</button>
           </div>
           <table class="w-full text-xs">
             <tbody>

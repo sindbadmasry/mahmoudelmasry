@@ -22,6 +22,10 @@
         <button x-show="isAdmin" @click="openMoveModal('جرد')" class="p-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs"><i class="fa-solid fa-clipboard-check ml-1"></i> جرد</button>
       </div>
       <button x-show="isAdmin" @click="openPriceBoard()" class="w-full p-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-tags ml-1"></i> لوحة أسعار اليوم</button>
+      <div class="grid grid-cols-2 gap-2">
+        <button @click="printStockCount()" class="p-2.5 bg-white text-slate-700 rounded-xl font-black text-xs shadow-sm"><i class="fa-solid fa-print ml-1"></i> طباعة كشف الجرد</button>
+        <button @click="asPdf(() => printStockCount())" class="p-2.5 bg-rose-50 text-rose-700 rounded-xl font-black text-xs shadow-sm"><i class="fa-solid fa-file-pdf ml-1"></i> كشف الجرد PDF</button>
+      </div>
       <div class="grid grid-cols-2 gap-3">
         <div class="bg-white p-4 rounded-2xl shadow-sm">
           <p class="text-[10px] font-black text-slate-400">عدد الأصناف</p>
