@@ -1,0 +1,165 @@
+<!-- ===================== شريك / مُقرض ===================== -->
+<div x-show="partnerModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <h3 class="font-black text-xl mb-4" x-text="(partnerForm.ID ? 'تعديل: ' : 'إضافة ') + (partnerForm.Kind === 'مُقرض' ? 'مُقرض' : 'شريك')"></h3>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button @click="partnerForm.Kind = 'شريك'" :class="partnerForm.Kind === 'شريك' ? 'bg-indigo-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">شريك</button>
+        <button @click="partnerForm.Kind = 'مُقرض'" :class="partnerForm.Kind === 'مُقرض' ? 'bg-orange-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">مُقرض (قرض)</button>
+      </div>
+      <div><label class="lbl">الاسم</label><input type="text" x-model="partnerForm.Name" class="inp"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div x-show="partnerForm.Kind === 'شريك'"><label class="lbl">نسبته في الأرباح %</label><input type="number" step="any" x-model="partnerForm.Share" class="inp"></div>
+        <div><label class="lbl">الهاتف</label><input type="tel" x-model="partnerForm.Phone" class="inp"></div>
+      </div>
+      <p x-show="partnerForm.Kind === 'شريك'" class="text-[10px] font-bold text-slate-400" x-text="'مجموع نسب باقي الشركاء: ' + fmt(sharesTotal - (partnerForm.ID ? num((partnerById(partnerForm.ID) || {}).Share) : 0)) + '%'"></p>
+      <div><label class="lbl">رصيد سابق (موجب = له على الشركة ، سالب = عليه)</label><input type="number" step="any" x-model="partnerForm.Opening_Balance" class="inp"></div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="partnerForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="partnerModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="savePartner()" class="flex-1 py-3 bg-indigo-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== حركة شريك / قرض ===================== -->
+<div x-show="ptxModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <h3 class="font-black text-xl mb-4" x-text="(ptxForm.ID ? 'تعديل: ' : '') + ptxTypeName(ptxForm.Type, ptxLender) + (ptxForm.Partner_ID ? ' - ' + partnerName(ptxForm.Partner_ID) : '')"></h3>
+    <div class="space-y-3">
+      <div x-show="!ptxForm.ID" class="flex gap-2">
+        <template x-for="t in (ptxLender ? ['إيداع', 'سحب'] : ['إيداع', 'سحب', 'بضاعة'])" :key="t">
+          <button @click="ptxForm.Type = t" :class="ptxForm.Type === t ? 'bg-indigo-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-xs" x-text="ptxTypeName(t, ptxLender)"></button>
+        </template>
+      </div>
+      <template x-if="ptxForm.Type === 'بضاعة'">
+        <div class="space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="lbl">الصنف</label>
+              <select x-model="ptxForm.Material_ID" class="inp">
+                <option value="">-- اختر --</option>
+                <template x-for="m in sortedMaterials" :key="m.ID"><option :value="m.ID" x-text="m.Name"></option></template>
+              </select>
+            </div>
+            <div>
+              <label class="lbl">المخزن</label>
+              <select x-model="ptxForm.Warehouse_ID" class="inp"><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl" x-text="'الكمية (' + (unitOf(ptxForm.Material_ID) || 'وحدة') + ')'"></label><input type="number" step="any" x-model="ptxForm.Qty" class="inp"></div>
+            <div><label class="lbl">القيمة على حسابه (ج)</label><input type="number" step="any" x-model="ptxForm.Amount" class="inp"></div>
+          </div>
+          <p x-show="ptxForm.Material_ID" class="text-[11px] font-black text-slate-500" x-text="'المتاح: ' + fmt(ptxAvailable) + ' ' + unitOf(ptxForm.Material_ID) + ' — التكلفة: ' + fmt(num(ptxForm.Qty) * matAvg(ptxForm.Material_ID)) + ' ج'"></p>
+        </div>
+      </template>
+      <template x-if="ptxForm.Type !== 'بضاعة'">
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="ptxForm.Amount" class="inp"></div>
+          <div>
+            <label class="lbl" x-text="ptxForm.Type === 'إيداع' ? 'في خزنة' : 'من خزنة'"></label>
+            <select x-model="ptxForm.Cashbox_ID" class="inp text-sm"><template x-for="c in cashboxes" :key="c.ID"><option :value="c.ID" x-text="c.Name"></option></template></select>
+          </div>
+        </div>
+      </template>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="ptxForm.Date" class="inp"></div>
+        <div><label class="lbl">ملاحظات</label><input type="text" x-model="ptxForm.Notes" class="inp"></div>
+      </div>
+      <div class="flex gap-2">
+        <button @click="ptxModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="savePtx()" class="flex-1 py-3 bg-indigo-600 text-white rounded-2xl font-black" x-text="ptxForm.ID ? 'حفظ التعديل' : 'حفظ'"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== توزيع الأرباح ===================== -->
+<div x-show="distW.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar space-y-3">
+    <h3 class="font-black text-xl"><i class="fa-solid fa-scale-balanced ml-1 text-indigo-600"></i> توزيع الأرباح على الشركاء</h3>
+    <p class="text-[11px] font-bold text-slate-400" x-text="lastDistributed ? 'آخر توزيع حتى ' + lastDistributed : 'لم يتم توزيع أرباح من قبل'"></p>
+    <div class="grid grid-cols-2 gap-2">
+      <div><label class="lbl">من</label><input type="date" x-model="distW.from" :min="lastDistributed ? nextDay(lastDistributed) : ''" class="inp"></div>
+      <div><label class="lbl">إلى</label><input type="date" x-model="distW.to" class="inp"></div>
+    </div>
+    <div class="p-3 bg-slate-50 rounded-2xl text-xs font-bold space-y-1">
+      <div class="flex justify-between"><span>مجمل ربح المبيعات</span><span x-text="fmt(distStats.grossProfit)"></span></div>
+      <div class="flex justify-between"><span>ربح الفرز</span><span x-text="fmt(distStats.sortGain)"></span></div>
+      <div class="flex justify-between"><span>ربح بضاعة الشركاء</span><span x-text="fmt(distStats.partnerGoods)"></span></div>
+      <div class="flex justify-between text-rose-600"><span>المصروفات + الرواتب + الهالك</span><span x-text="'- ' + fmt(distStats.expenses + distStats.salaries + distStats.wasteLoss)"></span></div>
+      <div class="flex justify-between font-black text-sm border-t pt-1"><span x-text="distProfit >= 0 ? 'صافي الربح' : 'صافي الخسارة'"></span><span :class="distProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'" x-text="fmt(Math.abs(distProfit)) + ' ج'"></span></div>
+    </div>
+    <div class="space-y-1">
+      <template x-for="p in partnersOnly.filter(x => num(x.Share) > 0)" :key="p.ID">
+        <div class="flex justify-between p-2 bg-indigo-50 rounded-xl text-sm font-black"><span x-text="p.Name + ' (' + fmt(p.Share) + '%)'"></span><span class="tabular-nums" x-text="fmt(round(distProfit * num(p.Share) / 100))"></span></div>
+      </template>
+      <p x-show="sharesTotal < 100" class="text-[10px] font-bold text-amber-700" x-text="'مجموع النسب ' + fmt(sharesTotal) + '% — الباقي يظل في الشركة'"></p>
+    </div>
+    <div><label class="lbl">ملاحظات</label><input type="text" x-model="distW.notes" class="inp"></div>
+    <div class="flex gap-2">
+      <button @click="distW.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+      <button @click="saveDistribute()" class="flex-1 py-3 bg-indigo-600 text-white rounded-2xl font-black">توزيع</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== تقرير الشركاء الشامل ===================== -->
+<div x-show="partnersReport" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <template x-if="partnersReport">
+    <div class="bg-white w-full max-w-3xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] overflow-y-auto custom-scrollbar space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-black text-xl">تقرير الشركاء والقروض</h3>
+        <div class="flex gap-2">
+          <button @click="printPartnersReport()" class="p-2 bg-slate-100 rounded-xl text-slate-600"><i class="fa-solid fa-print"></i></button>
+                <button @click="asPdf(() => printPartnersReport())" class="p-2 bg-rose-50 rounded-xl text-rose-700" title="مشاركة PDF"><i class="fa-solid fa-file-pdf"></i></button>
+          <button @click="partnersReport = false" class="p-2 text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-[11px] min-w-[640px]">
+          <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-right">الاسم</th><th class="p-2">رصيد سابق</th><th class="p-2">إيداعات</th><th class="p-2">دفع عن الشركة</th><th class="p-2">أرباح</th><th class="p-2">سحب نقدي</th><th class="p-2">تحصيل لحسابه</th><th class="p-2">بضاعة</th><th class="p-2">الرصيد</th></tr></thead>
+          <tbody>
+            <template x-for="p in partners" :key="p.ID">
+              <tr class="border-t font-bold text-center" x-data="{ s: partnerSummary(p.ID) }">
+                <td class="p-2 text-right"><span x-text="p.Name"></span> <span class="text-[10px] text-slate-400" x-text="p.Kind === 'شريك' ? fmt(p.Share) + '%' : 'مُقرض'"></span></td>
+                <td class="p-2" x-text="fmt(s.opening)"></td><td class="p-2 text-emerald-600" x-text="fmt(s.deposits)"></td><td class="p-2 text-emerald-600" x-text="fmt(s.paidFor)"></td>
+                <td class="p-2 text-emerald-600" x-text="fmt(s.profits)"></td><td class="p-2 text-rose-600" x-text="fmt(s.withdrawals)"></td><td class="p-2 text-rose-600" x-text="fmt(s.collected)"></td><td class="p-2 text-rose-600" x-text="fmt(s.goods)"></td>
+                <td class="p-2 font-black" :class="s.balance >= 0 ? 'text-indigo-700' : 'text-rose-700'" x-text="partnerText(s.balance)"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div class="p-4 bg-emerald-50 rounded-2xl text-xs font-bold space-y-1">
+          <p class="font-black text-emerald-800 mb-1">الأصول (ما تملكه الشركة)</p>
+          <div class="flex justify-between"><span>النقدية</span><span x-text="fmt(companyPosition.cash)"></span></div>
+          <div class="flex justify-between"><span>البضاعة بالتكلفة</span><span x-text="fmt(companyPosition.stock)"></span></div>
+          <div class="flex justify-between"><span>على العملاء</span><span x-text="fmt(companyPosition.receivable)"></span></div>
+          <div class="flex justify-between"><span>سلف وعهد وسلف عمال</span><span x-text="fmt(companyPosition.advances + companyPosition.workerLoans)"></span></div>
+          <div class="flex justify-between font-black border-t pt-1"><span>الإجمالي</span><span x-text="fmt(companyPosition.assets)"></span></div>
+        </div>
+        <div class="p-4 bg-rose-50 rounded-2xl text-xs font-bold space-y-1">
+          <p class="font-black text-rose-800 mb-1">الالتزامات (ما على الشركة)</p>
+          <div class="flex justify-between"><span>للموردين</span><span x-text="fmt(companyPosition.payable)"></span></div>
+          <div class="flex justify-between"><span>القروض</span><span x-text="fmt(companyPosition.loans)"></span></div>
+          <div class="flex justify-between"><span>مستحقات العمال</span><span x-text="fmt(companyPosition.workersDue)"></span></div>
+          <div class="flex justify-between font-black border-t pt-1"><span>الإجمالي</span><span x-text="fmt(companyPosition.liabilities)"></span></div>
+        </div>
+        <div class="sm:col-span-2 p-4 bg-slate-900 text-white rounded-2xl text-sm font-black space-y-1">
+          <div class="flex justify-between"><span>صافي قيمة المشروع</span><span class="tabular-nums" x-text="fmt(companyPosition.net) + ' ج'"></span></div>
+          <div class="flex justify-between text-xs opacity-80"><span x-text="'أرباح لم توزع بعد (من ' + undistributedFrom + ')'"></span><span class="tabular-nums" x-text="fmt(undistributed)"></span></div>
+        </div>
+      </div>
+      <div class="space-y-1">
+        <p class="font-black text-sm">نصيب كل شريك من صافي قيمة المشروع</p>
+        <template x-for="p in partnersOnly" :key="p.ID">
+          <div class="flex justify-between p-2 bg-indigo-50 rounded-xl text-xs font-black"><span x-text="p.Name + ' (' + fmt(p.Share) + '%) — رصيده الجاري ' + fmt(partnerBalance(p.ID))"></span><span class="tabular-nums" x-text="fmt(partnerWorth(p)) + ' ج'"></span></div>
+        </template>
+      </div>
+    </div>
+  </template>
+</div>

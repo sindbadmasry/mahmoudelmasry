@@ -1,0 +1,175 @@
+<!-- ===================== نافذة العامل ===================== -->
+<div x-show="workerModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto">
+    <h3 class="font-black text-xl mb-4" x-text="workerForm.ID ? 'تعديل بيانات عامل' : 'إضافة عامل'"></h3>
+    <div class="space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">الاسم</label><input type="text" x-model="workerForm.Name" class="inp"></div>
+        <div><label class="lbl">الوظيفة</label><input type="text" x-model="workerForm.Job" placeholder="عامل، سواق، ميزان..." class="inp"></div>
+        <div><label class="lbl">المخزن</label>
+          <select x-model="workerForm.Warehouse_ID" class="inp"><option value="">عام</option><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+        </div>
+        <div><label class="lbl">الهاتف</label><input type="tel" x-model="workerForm.Phone" class="inp"></div>
+      </div>
+      <div class="flex gap-2">
+        <template x-for="t in ['شهري', 'أسبوعي', 'يومي']" :key="t">
+          <button @click="workerForm.Pay_Type = t" :class="workerForm.Pay_Type === t ? 'bg-sky-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm" x-text="{'شهري': 'راتب شهري', 'أسبوعي': 'راتب أسبوعي', 'يومي': 'يومية'}[t]"></button>
+        </template>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl" x-text="{'يومي': 'أجر اليوم', 'أسبوعي': 'الراتب الأسبوعي', 'شهري': 'الراتب الشهري'}[workerForm.Pay_Type]"></label><input type="number" step="any" x-model="workerForm.Rate" class="inp"></div>
+        <div x-show="!workerForm.ID"><label class="lbl">رصيد سابق (له + / عليه −)</label><input type="number" step="any" x-model="workerForm.Opening_Balance" class="inp"></div>
+      </div>
+      <label x-show="workerForm.ID" class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="workerForm.Active" class="w-4 h-4 accent-amber-600"> العامل على رأس العمل</label>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="workerForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button x-show="workerForm.ID" @click="workerModal.show = false; confirmDelete('deleteWorker', workerForm.ID, 'حذف العامل ' + workerForm.Name + '؟')" class="px-4 py-3 bg-rose-50 text-rose-600 rounded-2xl font-black"><i class="fa-solid fa-trash"></i></button>
+        <button @click="workerModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveWorker()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة سلفة / حافز / خصم للعامل ===================== -->
+<div x-show="wtxModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-1" x-text="(wtxForm.ID ? 'تعديل: ' : '') + wtxForm.Type + ' - ' + workerName(wtxForm.Worker_ID)"></h3>
+    <p x-show="!limited" class="text-[11px] font-bold text-slate-400 mb-4" x-text="'الرصيد الحالي: ' + workerText(workerBalance(wtxForm.Worker_ID))"></p>
+    <div class="space-y-3">
+      <div class="flex gap-2">
+        <button @click="wtxForm.Type = 'سلفة'" :class="wtxForm.Type === 'سلفة' ? 'bg-rose-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">سلفة</button>
+        <button x-show="isAdmin" @click="wtxForm.Type = 'حافز'" :class="wtxForm.Type === 'حافز' ? 'bg-emerald-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">حافز</button>
+        <button x-show="isAdmin" @click="wtxForm.Type = 'خصم'" :class="wtxForm.Type === 'خصم' ? 'bg-slate-800 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">خصم</button>
+      </div>
+      <p class="text-[10px] font-bold text-slate-400" x-text="{'سلفة':'مبلغ نقدي يُصرف للعامل الآن ويُخصم من راتبه لاحقاً', 'حافز':'يُضاف لمستحقات العامل ويُصرف مع الراتب', 'خصم':'يُخصم من مستحقات العامل عند صرف الراتب'}[wtxForm.Type]"></p>
+      <div x-show="wtxForm.Type === 'سلفة'">
+        <label class="lbl">الدفع من</label>
+        <select x-model="wtxForm.Source" class="inp"><template x-for="o in moneyOptions(true)" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المبلغ</label><input type="number" step="any" x-model="wtxForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="wtxForm.Date" class="inp"></div>
+      </div>
+      <div><label class="lbl">ملاحظات / السبب</label><input type="text" x-model="wtxForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="wtxModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveWtx()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة صرف راتب ===================== -->
+<div x-show="salModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto">
+    <h3 class="font-black text-xl mb-4" x-text="(salForm.ID ? 'تعديل راتب: ' : 'صرف راتب: ') + workerName(salForm.Worker_ID)"></h3>
+    <div class="space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <div x-show="!salWeekly"><label class="lbl">عن شهر</label><input type="month" x-model="salForm.Period" @change="salFromAttendance()" class="inp"></div>
+        <div x-show="salWeekly"><label class="lbl">عن أسبوع (اختر أي يوم فيه)</label><input type="date" x-model="salForm.WeekDay" @change="salForm.Period = weekPeriod(salForm.WeekDay); salFromAttendance()" class="inp"></div>
+        <div x-show="salWeekly" class="text-[11px] font-black text-sky-700 self-end pb-3" x-text="periodLabel(salForm.Period) + ' — حضور ' + fmt(salForm.Days || 0) + ' يوم'"></div>
+        <div x-show="salWorker && salWorker.Pay_Type === 'يومي'"><label class="lbl" x-text="'عدد الأيام × ' + fmt(salWorker && salWorker.Rate)"></label><input type="number" step="any" x-model="salForm.Days" @input="salForm.Gross = round(num(salForm.Days) * num(salWorker.Rate)); salSuggest()" class="inp"></div>
+      </div>
+      <label x-show="salWeekly" class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="salForm.byAtt" @change="salFromAttendance()" class="w-4 h-4 accent-amber-600"> خصم أيام الغياب (الأسبوع 6 أيام عمل)</label>
+      <p x-show="salAlreadyPaid" class="text-[11px] font-black text-rose-600"><i class="fa-solid fa-triangle-exclamation"></i> تم صرف راتب لهذا العامل عن نفس الفترة من قبل</p>
+      <div class="p-3 bg-slate-50 rounded-2xl text-xs font-bold space-y-1">
+        <div class="flex justify-between"><span>الراتب / الأجر المستحق</span><input type="number" step="any" x-model="salForm.Gross" @input="salSuggest()" class="w-28 inp inp-sm text-left"></div>
+        <div class="flex justify-between"><span>رصيد سابق (حوافز − خصومات − سلف)</span><b :class="salBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'" x-text="fmt(salBalance)"></b></div>
+        <div class="flex justify-between border-t pt-1 font-black"><span>إجمالي المستحق</span><span x-text="fmt(num(salForm.Gross) + salBalance)"></span></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">المصروف فعلياً</label><input type="number" step="any" x-model="salForm.Amount" class="inp"></div>
+        <div><label class="lbl">التاريخ</label><input type="date" x-model="salForm.Date" class="inp"></div>
+      </div>
+      <p class="text-[11px] font-black" :class="salAfter >= 0 ? 'text-emerald-700' : 'text-rose-600'" x-text="'بعد الصرف: ' + workerText(salAfter)"></p>
+      <div>
+        <label class="lbl">الدفع من</label>
+        <select x-model="salForm.Source" class="inp"><template x-for="o in moneyOptions(true)" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select>
+      </div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="salForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="salModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveSalary()" class="flex-1 py-3 bg-sky-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== كشف رواتب الشهر ===================== -->
+<div x-show="payroll.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-3xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-black text-xl">كشف الرواتب</h3>
+      <div class="flex gap-2">
+        <button @click="printPayroll()" class="p-2 bg-slate-100 rounded-xl text-slate-600"><i class="fa-solid fa-print"></i></button>
+                <button @click="asPdf(() => printPayroll())" class="p-2 bg-rose-50 rounded-xl text-rose-700" title="مشاركة PDF"><i class="fa-solid fa-file-pdf"></i></button>
+        <button @click="payroll.show = false" class="p-2 text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="flex gap-2 mb-2">
+      <button @click="setPayrollKind('monthly')" :class="payroll.kind === 'monthly' ? 'bg-sky-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">الشهري واليومية</button>
+      <button @click="setPayrollKind('weekly')" :class="payroll.kind === 'weekly' ? 'bg-sky-600 text-white' : 'bg-slate-100'" class="flex-1 p-2 rounded-xl font-black text-sm">الأسبوعي</button>
+    </div>
+    <div class="grid grid-cols-3 gap-2 mb-3">
+      <div x-show="payroll.kind === 'monthly'"><label class="lbl">الشهر</label><input type="month" x-model="payroll.Period" @change="buildPayrollRows()" class="inp text-sm p-2"></div>
+      <div x-show="payroll.kind === 'weekly'"><label class="lbl" x-text="periodLabel(payroll.Period)"></label><input type="date" x-model="payroll.WeekDay" @change="payroll.Period = weekPeriod(payroll.WeekDay); buildPayrollRows()" class="inp text-sm p-2"></div>
+      <div><label class="lbl">الدفع من</label><select x-model="payroll.Source" class="inp text-sm p-2"><template x-for="o in moneyOptions(true)" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select></div>
+      <div><label class="lbl">التاريخ</label><input type="date" x-model="payroll.Date" class="inp text-sm p-2"></div>
+    </div>
+    <div class="overflow-auto custom-scrollbar flex-1">
+      <table class="w-full text-xs min-w-[560px]">
+        <thead class="bg-slate-50 text-slate-500 sticky top-0">
+          <tr><th class="p-2"></th><th class="p-2 text-right">العامل</th><th class="p-2">أيام</th><th class="p-2">المستحق</th><th class="p-2">رصيد سابق</th><th class="p-2">الصافي</th><th class="p-2">يُصرف</th></tr>
+        </thead>
+        <tbody>
+          <template x-for="r in payroll.rows" :key="r.id">
+            <tr class="border-t font-bold" :class="r.paid ? 'bg-amber-50' : ''">
+              <td class="p-2"><input type="checkbox" x-model="r.on" class="accent-amber-600"></td>
+              <td class="p-2"><span x-text="r.name"></span><p x-show="r.paid" class="text-[9px] text-amber-700">صُرف له هذا الشهر</p></td>
+              <td class="p-2"><input x-show="r.daily" type="number" step="any" x-model="r.days" @input="r.gross = round(num(r.days) * r.rate); r.amount = Math.max(round(r.gross + r.balance), 0)" class="w-14 inp inp-sm text-center"><span x-show="!r.daily" x-text="r.weekly ? fmt(r.days) : '—'"></span></td>
+              <td class="p-2"><input type="number" step="any" x-model="r.gross" @input="r.amount = Math.max(round(num(r.gross) + r.balance), 0)" class="w-24 inp inp-sm text-center"></td>
+              <td class="p-2 text-center" :class="r.balance < 0 ? 'text-rose-600' : 'text-emerald-600'" x-text="fmt(r.balance)"></td>
+              <td class="p-2 text-center" x-text="fmt(num(r.gross) + r.balance)"></td>
+              <td class="p-2"><input type="number" step="any" x-model="r.amount" class="w-24 inp inp-sm text-center"></td>
+            </tr>
+          </template>
+          <tr x-show="!payroll.rows.length"><td colspan="7" class="p-4 text-center text-slate-400">لا يوجد عمال نشطين</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-3 flex justify-between items-center gap-2">
+      <p class="text-sm font-black" x-text="'إجمالي المصروف: ' + fmt(payrollTotal) + ' ج (' + payroll.rows.filter(r => r.on).length + ' عامل)'"></p>
+      <button @click="savePayroll()" class="px-5 py-3 bg-sky-600 text-white rounded-2xl font-black text-sm">صرف المحدد</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== الحضور ===================== -->
+<div x-show="attW.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-black text-xl"><i class="fa-solid fa-calendar-check ml-1 text-sky-600"></i> تسجيل الحضور</h3>
+      <button @click="attW.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex gap-2 mb-3">
+      <input type="date" x-model="attW.day" @change="loadAttDay()" :max="today()" class="inp flex-1">
+      <button @click="attW.rows.forEach(r => r.status = 'حاضر')" class="mini bg-emerald-50 text-emerald-700">الكل حاضر</button>
+    </div>
+    <div class="overflow-auto custom-scrollbar flex-1 space-y-2">
+      <template x-for="r in attW.rows" :key="r.id">
+        <div class="p-2 bg-slate-50 rounded-xl flex justify-between items-center gap-2">
+          <div><p class="font-black text-sm" x-text="r.name"></p><p class="text-[10px] text-slate-400 font-bold" x-text="r.payType === 'يومي' ? 'يومية' : 'شهري'"></p></div>
+          <div class="flex gap-1">
+            <template x-for="st in ['حاضر', 'نصف يوم', 'غائب']" :key="st">
+              <button @click="r.status = r.status === st ? '' : st" class="mini" :class="r.status === st ? (st === 'حاضر' ? 'bg-emerald-600 text-white' : st === 'غائب' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-500 border'" x-text="st"></button>
+            </template>
+          </div>
+        </div>
+      </template>
+      <p x-show="!attW.rows.length" class="text-center text-slate-400 font-bold py-6">لا يوجد عمال</p>
+    </div>
+    <button @click="saveAttendance()" class="w-full mt-3 py-3 bg-sky-600 text-white rounded-2xl font-black">حفظ الحضور</button>
+  </div>
+</div>
+

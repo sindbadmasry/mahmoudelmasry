@@ -1,0 +1,5 @@
+{
+  "version": "5.9.0",
+  "apk": "https://github.com/sindbadmasry/Khorda/releases/latest/download/khorda.apk",
+  "notes": "إلغاء نظام Google Sheets / Apps Script نهائياً: النظام يعمل أوفلاين على الجهاز أو أونلاين على Firebase فقط"
+}

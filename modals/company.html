@@ -1,0 +1,94 @@
+<!-- ===================== إنشاء / الانضمام لشركة ===================== -->
+<div x-show="wizard.show" x-cloak class="fixed inset-0 z-[2600] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[94vh] overflow-y-auto custom-scrollbar space-y-3">
+    <div class="flex justify-between items-center">
+      <h3 class="font-black text-xl" x-text="{offline: 'شركة أوفلاين جديدة', cloud: 'شركة أونلاين جديدة', join: 'الانضمام لشركة'}[wizard.mode]"></h3>
+      <button @click="wizard.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <template x-if="wizard.mode === 'offline'">
+      <div class="space-y-3">
+        <p class="text-[11px] font-bold text-slate-500">كل البيانات تُحفظ على هذا الجهاز فقط وتعمل بدون إنترنت. التطبيق يأخذ نسخة احتياطية يومية تلقائياً، ويُفضّل إرسال نسخة لنفسك بانتظام.</p>
+        <div><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
+        <div><label class="lbl">اسم مستخدم المدير</label><input type="text" x-model="wizard.adminUser" class="inp" dir="ltr"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl">كلمة المرور</label><input type="password" x-model="wizard.pass" class="inp"></div>
+          <div><label class="lbl">تأكيد كلمة المرور</label><input type="password" x-model="wizard.pass2" class="inp"></div>
+        </div>
+        <button @click="createOffline()" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">إنشاء الشركة</button>
+      </div>
+    </template>
+
+    <template x-if="wizard.mode === 'cloud'">
+      <div class="space-y-3">
+        <p class="text-[11px] font-bold text-slate-500">البيانات على Firebase وتتزامن لحظياً بين كل الأجهزة. بعد الإنشاء أضف الموظفين من «المستخدمين» وابعت لهم QR الشركة.</p>
+        <div x-show="!cloudReady" class="p-3 bg-amber-50 rounded-2xl space-y-2">
+          <p class="text-[11px] font-black text-amber-800">أول مرة: الصق firebaseConfig من Firebase Console ← Project settings ← Your apps (Web)</p>
+          <textarea x-model="wizard.cfg" rows="5" dir="ltr" class="inp text-[10px] font-mono" placeholder="const firebaseConfig = { apiKey: ..., projectId: ... }"></textarea>
+        </div>
+        <div><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
+        <div><label class="lbl">اسم مستخدم المدير</label><input type="text" x-model="wizard.adminUser" class="inp" dir="ltr"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl">كلمة المرور (6+)</label><input type="password" x-model="wizard.pass" class="inp"></div>
+          <div><label class="lbl">تأكيد كلمة المرور</label><input type="password" x-model="wizard.pass2" class="inp"></div>
+        </div>
+        <button @click="createCloud()" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">إنشاء الشركة</button>
+      </div>
+    </template>
+
+    <template x-if="wizard.mode === 'join'">
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <button @click="openScanner()" class="py-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-camera ml-1"></i> مسح QR بالكاميرا</button>
+          <label class="py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm text-center cursor-pointer"><i class="fa-solid fa-image ml-1"></i> صورة QR<input type="file" accept="image/*" @change="scanImage($event)" class="hidden"></label>
+        </div>
+        <div><label class="lbl">أو الصق رابط الدعوة</label><input type="text" x-model="wizard.url" @change="useJoinText(wizard.url)" dir="ltr" class="inp text-xs"></div>
+        <button @click="useJoinText(wizard.url)" class="w-full py-2.5 bg-slate-800 text-white rounded-2xl font-black text-sm">تحقق من الرابط</button>
+        <p x-show="wizard.status" class="text-xs font-black" :class="wizard.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="wizard.status"></p>
+        <div x-show="wizard.ok"><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
+        <button x-show="wizard.ok" @click="saveCloudJoin()" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">انضمام</button>
+        <p class="text-[10px] font-bold text-slate-400">اسم المستخدم وكلمة المرور يعطيهم لك مدير الشركة، والحساب لازم يكون مفعّل.</p>
+      </div>
+    </template>
+  </div>
+</div>
+
+<!-- ===================== دعوة موظف (QR) ===================== -->
+<div x-show="qrW.show" x-cloak class="fixed inset-0 z-[2600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-sm rounded-[2rem] p-6 space-y-3 text-center">
+    <h3 class="font-black text-xl" x-text="'QR شركة ' + shopName"></h3>
+    <p class="text-[11px] font-bold text-slate-500">الموظف يفتح التطبيق ← الانضمام لشركة ← مسح QR، ثم يدخل باسم المستخدم وكلمة المرور اللي أنشأتهم له.</p>
+    <div class="mx-auto w-60 h-60 bg-white p-2 rounded-2xl border" x-html="qrW.svg"></div>
+    <p class="text-[10px] font-bold text-slate-400 break-all" dir="ltr" x-text="qrW.link"></p>
+    <div class="grid grid-cols-2 gap-2">
+      <button @click="copyText(qrW.link, 'تم نسخ رابط الدعوة')" class="py-2.5 bg-slate-100 rounded-2xl font-black text-sm">نسخ الرابط</button>
+      <button @click="waOpen('', 'رابط الانضمام لنظام مخزن الخردة - ' + shopName + ':\n' + qrW.link)" class="py-2.5 bg-emerald-600 text-white rounded-2xl font-black text-sm"><i class="fa-brands fa-whatsapp ml-1"></i> واتساب</button>
+    </div>
+    <button @click="qrW.show = false" class="w-full py-3 bg-slate-800 text-white rounded-2xl font-black">إغلاق</button>
+  </div>
+</div>
+
+<!-- ===================== ماسح QR ===================== -->
+<div x-show="scanW.show" x-cloak class="fixed inset-0 z-[2700] bg-black flex flex-col items-center justify-center p-4 gap-3">
+  <video id="qrVideo" playsinline muted class="w-full max-w-sm rounded-2xl bg-slate-900"></video>
+  <p class="text-white text-sm font-black" x-text="scanW.error || 'وجّه الكاميرا نحو QR الشركة'"></p>
+  <button @click="stopScanner()" class="px-6 py-3 bg-white rounded-2xl font-black">إلغاء</button>
+</div>
+
+
+
+<!-- ===================== ملف PDF جاهز ===================== -->
+<div x-show="pdfW.show" x-cloak @click.self="pdfW.show = false" class="fixed inset-0 z-[2650] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-sm rounded-[2rem] p-6 space-y-3 text-center">
+    <i class="fa-solid fa-file-pdf text-5xl text-rose-600"></i>
+    <p class="font-black">ملف PDF جاهز</p>
+    <p class="text-[11px] font-bold text-slate-400 break-all" x-text="pdfW.name"></p>
+    <button x-show="pdfW.canShare" @click="sharePdf()" class="w-full py-3 bg-emerald-600 text-white rounded-2xl font-black"><i class="fa-brands fa-whatsapp ml-1"></i> مشاركة (واتساب وغيره)</button>
+    <p x-show="!pdfW.canShare" class="text-[11px] font-bold text-slate-500">هذا المتصفح لا يدعم مشاركة الملفات مباشرة؛ نزّل الملف ثم أرسله من واتساب.</p>
+    <div class="grid grid-cols-2 gap-2">
+      <button @click="downloadPdf()" class="py-2.5 bg-slate-100 rounded-2xl font-black text-sm"><i class="fa-solid fa-download ml-1"></i> تنزيل</button>
+      <a :href="pdfW.url" target="_blank" class="py-2.5 bg-slate-100 rounded-2xl font-black text-sm"><i class="fa-solid fa-eye ml-1"></i> عرض</a>
+    </div>
+    <button @click="pdfW.show = false" class="w-full py-2.5 bg-slate-800 text-white rounded-2xl font-black text-sm">إغلاق</button>
+  </div>
+</div>

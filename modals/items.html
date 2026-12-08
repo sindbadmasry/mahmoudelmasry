@@ -1,0 +1,98 @@
+<!-- ===================== نافذة الصنف ===================== -->
+<div x-show="matModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <h3 class="font-black text-xl mb-4" x-text="matForm.ID ? 'تعديل صنف' : 'صنف جديد'"></h3>
+    <div class="space-y-3">
+      <div><label class="lbl">اسم الصنف</label><input type="text" x-model="matForm.Name" placeholder="نحاس أحمر، زاوية حديد..." class="inp"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">التصنيف (اكتبه بنفسك)</label><input type="text" x-model="matForm.Category" list="matCatList" placeholder="حديد، نحاس..." class="inp"></div>
+        <div><label class="lbl">الوحدة الأساسية</label><input type="text" x-model="matForm.Unit" list="unitList" class="inp"><datalist id="unitList"><option>كجم</option><option>طن</option><option>قطعة</option><option>متر</option></datalist></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl" x-text="'سعر الشراء / ' + (matForm.Unit || 'وحدة')"></label><input type="number" step="any" x-model="matForm.Buy_Price" class="inp"></div>
+        <div><label class="lbl" x-text="'سعر البيع / ' + (matForm.Unit || 'وحدة')"></label><input type="number" step="any" x-model="matForm.Sell_Price" class="inp"></div>
+        <div><label class="lbl">الحد الأدنى</label><input type="number" step="any" x-model="matForm.Min_Stock" class="inp"></div>
+        <div x-show="!matForm.ID"><label class="lbl">رصيد افتتاحي</label><input type="number" step="any" x-model="matForm.Stock" class="inp"></div>
+      </div>
+      <div x-show="!matForm.ID && num(matForm.Stock) !== 0">
+        <label class="lbl">مخزن الرصيد الافتتاحي</label>
+        <select x-model="matForm.Warehouse_ID" class="inp"><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+      </div>
+
+      <div class="p-3 bg-amber-50 rounded-2xl space-y-2">
+        <div class="flex justify-between items-center">
+          <p class="text-xs font-black text-amber-800"><i class="fa-solid fa-box ml-1"></i> العبوات (كرتونة، ربطة، شكارة...)</p>
+          <button @click="matForm.Packages.push({ Name: '', Factor: '', Sell_Price: '', Buy_Price: '' })" class="mini bg-amber-600 text-white">+ عبوة</button>
+        </div>
+        <template x-for="(p, i) in matForm.Packages" :key="i">
+          <div class="bg-white p-2 rounded-xl space-y-1">
+            <div class="grid grid-cols-2 gap-1">
+              <input type="text" x-model="p.Name" placeholder="اسم العبوة: كرتونة" class="inp inp-sm">
+              <input type="number" step="any" x-model="p.Factor" :placeholder="'بها كم ' + (matForm.Unit || 'وحدة')" class="inp inp-sm">
+              <input type="number" step="any" x-model="p.Sell_Price" placeholder="سعر بيع العبوة" class="inp inp-sm">
+              <input type="number" step="any" x-model="p.Buy_Price" placeholder="سعر شراء العبوة (اختياري)" class="inp inp-sm">
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-[10px] font-bold text-slate-400" x-text="p.Name && num(p.Factor) ? '1 ' + p.Name + ' = ' + fmt(p.Factor) + ' ' + matForm.Unit : ''"></span>
+              <button @click="matForm.Packages.splice(i, 1)" class="text-[10px] font-black text-rose-600">حذف</button>
+            </div>
+          </div>
+        </template>
+        <p x-show="!matForm.Packages.length" class="text-[10px] font-bold text-amber-700">لا توجد عبوات. الصنف يُباع بالوحدة الأساسية فقط.</p>
+      </div>
+
+      <p x-show="matForm.ID" class="text-[11px] font-bold text-slate-400">لتعديل الرصيد استخدم "جرد" من تبويب المخازن.</p>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="matForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="matModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveMaterial()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة المخزن ===================== -->
+<div x-show="whModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4" x-text="whForm.ID ? 'تعديل مخزن' : 'مخزن جديد'"></h3>
+    <div class="space-y-3">
+      <div><label class="lbl">اسم المخزن</label><input type="text" x-model="whForm.Name" placeholder="مخزن الطريق الدائري..." class="inp"></div>
+      <div><label class="lbl">المكان / العنوان</label><input type="text" x-model="whForm.Location" class="inp"></div>
+      <template x-if="!whForm.ID">
+        <div class="space-y-2">
+          <label class="flex items-center gap-2 text-xs font-black cursor-pointer"><input type="checkbox" x-model="whForm.createCashbox" class="w-4 h-4 accent-amber-600"> إنشاء خزنة خاصة بهذا المخزن</label>
+          <div x-show="whForm.createCashbox"><label class="lbl">رصيد افتتاحي للخزنة</label><input type="number" step="any" x-model="whForm.Opening_Balance" class="inp"></div>
+        </div>
+      </template>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="whForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="whModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveWarehouse()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== نافذة الخزنة ===================== -->
+<div x-show="cbModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6">
+    <h3 class="font-black text-xl mb-4" x-text="cbForm.ID ? 'تعديل خزنة' : 'خزنة جديدة'"></h3>
+    <div class="space-y-3">
+      <div><label class="lbl">اسم الخزنة</label><input type="text" x-model="cbForm.Name" class="inp"></div>
+      <div x-show="!cbForm.isGeneral">
+        <label class="lbl">تابعة لمخزن</label>
+        <select x-model="cbForm.Warehouse_ID" class="inp">
+          <option value="">خزنة مستقلة</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+      <div><label class="lbl">الرصيد الافتتاحي</label><input type="number" step="any" x-model="cbForm.Opening_Balance" class="inp"></div>
+      <div><label class="lbl">ملاحظات</label><input type="text" x-model="cbForm.Notes" class="inp"></div>
+      <div class="flex gap-2">
+        <button @click="cbModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+        <button @click="saveCashbox()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+

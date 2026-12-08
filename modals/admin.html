@@ -1,0 +1,82 @@
+<!-- ===================== سجل التعديلات ===================== -->
+<div x-show="auditW.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-2xl rounded-t-[2rem] sm:rounded-[2rem] p-5 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-black text-xl"><i class="fa-solid fa-clock-rotate-left ml-1 text-amber-600"></i> سجل التعديلات والحذف</h3>
+      <button @click="auditW.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex gap-2 mb-3">
+      <template x-for="f in ['', 'تعديل', 'حذف', 'إقفال فترة', 'استرجاع نسخة']" :key="f">
+        <button @click="auditW.filter = f" :class="auditW.filter === f ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'" class="chip" x-text="f || 'الكل'"></button>
+      </template>
+    </div>
+    <div class="overflow-auto custom-scrollbar flex-1 space-y-2">
+      <template x-for="r in auditW.rows.filter(x => !auditW.filter || x.Action === auditW.filter)" :key="r.ID">
+        <div class="p-3 bg-slate-50 rounded-xl">
+          <div class="flex justify-between items-center">
+            <p class="font-black text-sm"><span class="text-[10px] px-2 py-0.5 rounded-full ml-1" :class="r.Action === 'حذف' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'" x-text="r.Action"></span><span x-text="SHEET_AR[r.Sheet] || r.Sheet"></span></p>
+            <span class="text-[10px] font-bold text-slate-400" x-text="fmtDate(r.Date, true) + ' - ' + r.User"></span>
+          </div>
+          <template x-for="line in auditLines(r)" :key="line"><p class="text-[11px] font-bold text-slate-600 mt-1" x-text="line"></p></template>
+        </div>
+      </template>
+      <p x-show="!auditW.rows.length" class="text-center text-slate-400 font-bold py-6">لا توجد سجلات</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== مستخدم ===================== -->
+<div x-show="userModal.show" x-cloak class="fixed inset-0 z-[500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3">
+    <h3 class="font-black text-xl" x-text="userForm.edit ? 'تعديل مستخدم: ' + userForm.username : 'إضافة مستخدم'"></h3>
+    <div x-show="!userForm.edit"><label class="lbl">اسم المستخدم</label><input type="text" x-model="userForm.username" class="inp"></div>
+    <div><label class="lbl" x-text="userForm.edit ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)' : 'كلمة المرور'"></label><input type="text" x-model="userForm.password" class="inp"></div>
+    <div><label class="lbl">الصلاحية</label><select x-model="userForm.role" class="inp"><option value="worker">موظف</option><option value="admin">مدير</option></select></div>
+    <div x-show="userForm.role !== 'admin'">
+      <label class="lbl">المخزن المسموح</label>
+      <select x-model="userForm.warehouse" class="inp"><option value="">كل المخازن</option><template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template></select>
+    </div>
+    <label class="flex items-center gap-2 text-xs font-black"><input type="checkbox" x-model="userForm.active" class="w-4 h-4 accent-amber-600"> الحساب مفعّل (يستطيع الدخول)</label>
+    <div class="flex gap-2">
+      <button @click="userModal.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+      <button @click="saveUser()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== العمليات المحفوظة على الجهاز ===================== -->
+<div x-show="queueModal" x-cloak class="fixed inset-0 z-[600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3 max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-center">
+      <h3 class="font-black text-xl">العمليات المحفوظة على الجهاز</h3>
+      <button @click="queueModal = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <template x-for="q in queue" :key="q.ref">
+      <div class="p-3 bg-amber-50 rounded-xl text-xs font-bold"><p class="font-black" x-text="q.label"></p><p class="text-slate-500" x-text="'في انتظار الإرسال - ' + fmtDate(q.at, true)"></p></div>
+    </template>
+    <template x-for="(q, i) in failedQueue" :key="q.ref">
+      <div class="p-3 bg-rose-50 rounded-xl text-xs font-bold space-y-1">
+        <p class="font-black" x-text="q.label"></p>
+        <p class="text-rose-700" x-text="'رفضها الخادم: ' + q.error"></p>
+        <div class="flex gap-2">
+          <button @click="retryFailed(i)" class="mini bg-white">إعادة المحاولة</button>
+          <button @click="failedQueue.splice(i, 1); saveQueue()" class="mini bg-white text-rose-600">تجاهل</button>
+        </div>
+      </div>
+    </template>
+    <p x-show="!queue.length && !failedQueue.length" class="text-center text-slate-400 font-bold">لا توجد عمليات معلّقة</p>
+  </div>
+</div>
+
+<!-- ===================== نافذة التأكيد ===================== -->
+<div x-show="confirmBox.show" x-cloak class="fixed inset-0 z-[3500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-sm rounded-[2rem] p-6 text-center">
+    <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full mx-auto flex items-center justify-center text-2xl mb-3"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    <p class="font-black mb-5" x-text="confirmBox.message"></p>
+    <div class="flex gap-2">
+      <button @click="confirmBox.show = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black">إلغاء</button>
+      <button @click="runConfirm()" class="flex-1 py-3 bg-rose-600 text-white rounded-2xl font-black">تأكيد</button>
+    </div>
+  </div>
+</div>
+

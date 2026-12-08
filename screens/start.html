@@ -1,0 +1,53 @@
+<!-- شاشة الشركات (البداية) -->
+<div x-show="!isLoggedIn && (!company || coScreen)" x-cloak class="fixed inset-0 z-[2100] bg-slate-100 overflow-y-auto p-5">
+  <div class="w-full max-w-md mx-auto space-y-4 py-4">
+    <div class="text-center">
+      <img src="icon-192.png" alt="" class="w-24 h-24 rounded-full mx-auto mb-3 shadow-xl shadow-amber-200">
+      <h2 class="text-2xl font-black text-slate-800">مخزن الخردة</h2>
+      <p class="text-slate-500 font-bold text-sm" x-text="companies.length ? 'اختر الشركة أو أضف شركة جديدة' : 'أهلاً بك! ابدأ بإنشاء شركتك أو الانضمام لشركة'"></p>
+    </div>
+    <template x-for="c in companies" :key="c.id">
+      <div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between items-center gap-2" :class="company && company.id === c.id ? 'ring-2 ring-amber-400' : ''">
+        <button @click="switchCompany(c)" class="flex-1 text-right">
+          <p class="font-black" x-text="c.name"></p>
+          <p class="text-[11px] font-bold" :class="c.mode === 'offline' ? 'text-slate-500' : 'text-emerald-700'" x-text="{offline: 'أوفلاين — البيانات على هذا الجهاز', cloud: 'أونلاين — Firebase', online: 'Google Sheets — نظام قديم ملغي (احذفها)'}[c.mode]"></p>
+        </button>
+        <button @click="confirmAction('إزالة ' + c.name + ' من هذا الجهاز؟' + (c.mode === 'offline' ? ' تحذير: كل بيانات هذه الشركة على الجهاز ستُحذف نهائياً.' : ' (البيانات الأونلاين لن تتأثر)'), () => removeCompany(c))" class="p-2 text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    </template>
+    <button @click="openWizard('offline')" class="w-full p-4 bg-white rounded-2xl shadow-sm text-right border-2 border-transparent hover:border-amber-300">
+      <p class="font-black"><i class="fa-solid fa-mobile-screen ml-1 text-slate-600"></i> شركة أوفلاين على هذا الجهاز</p>
+      <p class="text-[11px] font-bold text-slate-500">بدون إنترنت نهائياً، قاعدة البيانات على الموبايل. مناسبة لجهاز واحد.</p>
+    </button>
+    <button @click="openWizard('cloud')" class="w-full p-4 bg-white rounded-2xl shadow-sm text-right border-2 border-transparent hover:border-emerald-300">
+      <p class="font-black"><i class="fa-solid fa-cloud ml-1 text-emerald-600"></i> شركة أونلاين</p>
+      <p class="text-[11px] font-bold text-slate-500">قاعدة بيانات Firebase مشتركة، وأكثر من جهاز وموظف في نفس الوقت، والتحديث لحظي.</p>
+    </button>
+    <button @click="openWizard('join')" class="w-full p-4 bg-amber-600 text-white rounded-2xl shadow-lg text-right">
+      <p class="font-black"><i class="fa-solid fa-qrcode ml-1"></i> الانضمام لشركة أونلاين</p>
+      <p class="text-[11px] font-bold opacity-90">امسح QR الشركة أو الصق رابط الدعوة من مدير الشركة</p>
+    </button>
+    <button x-show="company && coScreen" @click="coScreen = false" class="w-full py-3 bg-slate-200 text-slate-700 rounded-2xl font-black text-sm">رجوع لتسجيل الدخول</button>
+  </div>
+</div>
+
+<!-- شاشة الدخول -->
+<div x-show="!isLoggedIn && company && !coScreen" x-cloak class="fixed inset-0 z-[2000] bg-slate-100 flex items-center justify-center p-6 overflow-y-auto">
+  <div class="w-full max-w-md bg-white p-8 rounded-[2.5rem] shadow-2xl">
+    <div class="text-center mb-6">
+      <img src="icon-192.png" alt="" class="w-24 h-24 rounded-full mx-auto mb-4 shadow-xl shadow-amber-200">
+      <h2 class="text-2xl font-black text-slate-800" x-text="company ? company.name : ''"></h2>
+      <p class="text-[11px] font-black mt-1" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'أوفلاين — على هذا الجهاز' : isCloud ? 'أونلاين — Firebase' : 'Google Sheets — نظام قديم ملغي'"></p>
+    </div>
+    <div x-show="updateInfo" class="mb-4 p-3 bg-sky-50 rounded-2xl text-xs font-black text-sky-800 flex justify-between items-center"><span x-text="'تحديث جديد متاح: ' + (updateInfo ? updateInfo.version : '')"></span><button @click="openUpdate()" class="mini bg-white">تنزيل</button></div>
+    <div class="space-y-4">
+      <input type="text" x-model="loginForm.username" placeholder="اسم المستخدم" class="inp p-5 text-center">
+      <input type="password" x-model="loginForm.password" @keyup.enter="login()" placeholder="كلمة المرور" class="inp p-5 text-center">
+      <button @click="login()" class="w-full py-5 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl font-black text-lg shadow-lg shadow-amber-200 transition-all active:scale-95">دخول</button>
+      <div class="grid gap-2 grid-cols-1">
+        <button @click="coScreen = true" class="py-3 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm"><i class="fa-solid fa-building ml-1"></i> تغيير الشركة</button>
+      </div>
+    </div>
+  </div>
+</div>
+

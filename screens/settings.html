@@ -1,0 +1,129 @@
+    <!-- ===================== الإعدادات ===================== -->
+    <div x-show="currentTab === 'settings'" class="space-y-4">
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <div>
+            <p class="font-black"><i class="fa-solid fa-building ml-1 text-amber-600"></i> <span x-text="company ? company.name : ''"></span></p>
+            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : isCloud ? 'نظام أونلاين — Firebase (تحديث لحظي)' : 'نظام Google Sheets القديم (ملغي)'"></p>
+          </div>
+          <button @click="logout(); coScreen = true" class="mini bg-slate-100 text-slate-700">تبديل / إضافة شركة</button>
+        </div>
+        <button x-show="!isOffline && isAdmin" @click="showInvite()" class="w-full py-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-qrcode ml-1"></i> دعوة موظف (QR ورابط الشركة)</button>
+        <p x-show="isOffline" class="text-[10px] font-bold text-slate-400">لنقل الشركة لنظام أونلاين لاحقاً: خذ نسخة احتياطية من هنا، ثم أنشئ شركة أونلاين واسترجع النسخة فيها.</p>
+      </div>
+
+      <!-- لوحة صاحب التطبيق (Firebase) -->
+      <div x-show="isCloud && ownerList" class="bg-white p-5 rounded-3xl shadow-sm space-y-2">
+        <p class="font-black"><i class="fa-solid fa-crown ml-1 text-amber-600"></i> كل الشركات (صاحب التطبيق)</p>
+        <template x-for="co in (ownerList || [])" :key="co.id">
+          <div class="flex justify-between items-center p-2 bg-slate-50 rounded-xl text-[11px] font-bold">
+            <span><span x-text="co.name"></span> <span class="text-slate-400" x-text="fmtDate(co.createdAt)"></span></span>
+            <button @click="toggleBlocked(co)" class="mini" :class="co.blocked ? 'bg-emerald-600 text-white' : 'bg-white text-rose-600'" x-text="co.blocked ? 'تفعيل' : 'إيقاف'"></button>
+          </div>
+        </template>
+      </div>
+
+      <!-- النسخ الاحتياطي -->
+      <div x-show="isAdmin" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <p class="font-black"><i class="fa-solid fa-shield-halved ml-1 text-amber-600"></i> النسخ الاحتياطي والإقفال</p>
+        <div class="p-3 bg-slate-50 rounded-2xl text-[11px] font-bold text-slate-600">
+          <template x-if="canPickFolder">
+            <div class="flex justify-between items-center gap-2">
+              <span>فولدر النسخ: <b class="text-slate-800" x-text="backupDirName || 'لم يُحدد بعد'"></b></span>
+              <button @click="pickBackupDir().catch(() => {})" class="mini bg-white text-amber-700 border"><i class="fa-solid fa-folder-open ml-1"></i> اختيار</button>
+            </div>
+          </template>
+          <template x-if="!canPickFolder">
+            <span>هذا المتصفح لا يدعم اختيار فولدر، سيتم تنزيل الملفات في مجلد التنزيلات وفي اسمها التاريخ. (اختيار الفولدر متاح من Chrome أو Edge على الكمبيوتر)</span>
+          </template>
+        </div>
+        <p class="text-[10px] font-bold text-slate-400">كل نسخة تُحفظ في فولدر باسم التاريخ والوقت، وتحتوي على ملف Excel للقراءة وملف JSON للاسترجاع.</p>
+        <button @click="backupNow()" class="w-full py-3 bg-emerald-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-download ml-1"></i> نسخة احتياطية على الجهاز</button>
+        <p class="text-[10px] font-bold text-slate-400" x-text="isNative ? 'تُحفظ في ملفات الموبايل: Documents/Khorda' : 'يتم تنزيل الملفات على الجهاز'"></p>
+        <div class="grid grid-cols-2 gap-2">
+          <button @click="openRestore()" class="py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-upload ml-1"></i> استرجاع نسخة</button>
+          <button @click="openCloseWizard()" class="py-3 bg-rose-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-box-archive ml-1"></i> إقفال فترة</button>
+        </div>
+        <p x-show="lastBackup" class="text-[11px] font-black text-emerald-700" x-text="lastBackup"></p>
+        <div x-show="isOffline" class="border-t pt-3 space-y-2">
+          <p class="font-black text-sm"><i class="fa-solid fa-mobile-screen ml-1 text-slate-600"></i> النسخ التلقائي على الجهاز</p>
+          <p class="text-[10px] font-bold text-slate-400" x-text="isNative ? 'نسخة يومية تلقائية تُحفظ في ملفات الموبايل (Documents/Khorda) وتبقى حتى لو حُذف التطبيق، بالإضافة لآخر 14 نسخة داخل التطبيق.' : 'نسخة يومية تلقائية داخل التطبيق (آخر 14 نسخة). مهم: نزّل نسخة خارج الجهاز بانتظام.'"></p>
+          <template x-for="b in offlineSnaps" :key="b.key">
+            <div class="flex justify-between items-center p-2 bg-slate-50 rounded-xl text-[11px] font-bold">
+              <span x-text="fmtDate(b.at, true)"></span>
+              <span class="flex gap-2">
+                <button @click="downloadSnapshot(b.key)" class="mini bg-white">تنزيل</button>
+                <button @click="restoreSnapshot(b.key)" class="mini bg-white text-rose-600">استرجاع</button>
+              </span>
+            </div>
+          </template>
+          <p x-show="!offlineSnaps.length" class="text-[11px] font-bold text-slate-400">لا توجد نسخ تلقائية بعد</p>
+        </div>
+        <div x-show="driveSyncOn" class="border-t pt-3 space-y-2">
+          <p class="font-black text-sm"><i class="fa-brands fa-google-drive ml-1 text-emerald-600"></i> Google Drive الخاص بك</p>
+          <template x-if="!driveReady">
+            <p class="text-[10px] font-bold text-slate-400">تسجيل الدخول بحساب جوجل غير مفعّل بعد في هذا الإصدار. استخدم زر الحفظ بالأعلى واختر Drive من قائمة المشاركة.</p>
+          </template>
+          <template x-if="driveReady && !gdrive.email">
+            <div class="space-y-2">
+              <p class="text-[10px] font-bold text-slate-400">سجّل الدخول بأي حساب جوجل تختاره، وبعد موافقتك تُرفع نسخة يومية على Drive الخاص بك. التطبيق لا يرى إلا الملفات التي يُنشئها هو فقط.</p>
+              <button @click="connectGoogle()" class="w-full py-3 bg-white border-2 border-slate-200 rounded-2xl font-black text-sm"><i class="fa-brands fa-google ml-1 text-rose-500"></i> تسجيل الدخول بحساب Google</button>
+            </div>
+          </template>
+          <template x-if="driveReady && gdrive.email">
+            <div class="space-y-2">
+              <p class="text-[11px] font-black text-emerald-700"><i class="fa-solid fa-circle-check ml-1"></i> <span x-text="gdrive.email"></span></p>
+              <p class="text-[11px] font-bold text-slate-500" x-text="gdrive.last ? 'آخر رفع: ' + fmtDate(gdrive.last, true) : 'لم يتم الرفع بعد'"></p>
+              <a x-show="gdrive.folderId" :href="'https://drive.google.com/drive/folders/' + gdrive.folderId" target="_blank" rel="noopener" class="text-[11px] font-black text-amber-700"><i class="fa-solid fa-folder-open ml-1"></i> فتح فولدر النسخ على Drive</a>
+              <div class="grid grid-cols-2 gap-2">
+                <button @click="uploadToGoogle(true)" class="py-2 bg-emerald-600 text-white rounded-xl font-black text-xs">رفع نسخة الآن</button>
+                <button @click="confirmAction('فصل حساب ' + gdrive.email + ' من هذا الجهاز؟ النسخ الموجودة على Drive لن تُحذف.', () => disconnectGoogle())" class="py-2 bg-slate-100 text-slate-700 rounded-xl font-black text-xs">فصل الحساب</button>
+              </div>
+            </div>
+          </template>
+        </div>
+        <button @click="openAudit()" class="w-full py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-clock-rotate-left ml-1"></i> سجل التعديلات والحذف</button>
+      </div>
+
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <p class="font-black"><i class="fa-solid fa-location-dot ml-1 text-amber-600"></i> المخزن الافتراضي لهذا الجهاز</p>
+        <p class="text-[11px] font-bold text-slate-400">يُختار تلقائياً في عمليات الشراء والبيع والمصروفات من هذا الجهاز.</p>
+        <select x-model="defaultWh" @change="storageSet(ck('scrap_default_wh'), defaultWh)" class="inp text-sm">
+          <option value="">المخزن الرئيسي</option>
+          <template x-for="w in warehouses" :key="w.ID"><option :value="w.ID" x-text="w.Name"></option></template>
+        </select>
+      </div>
+
+      <div x-show="isAdmin" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <p class="font-black"><i class="fa-solid fa-store ml-1 text-amber-600"></i> بيانات الشركة</p>
+        <div><label class="lbl">الاسم (يظهر في الفواتير)</label><input type="text" x-model="settingsForm.Shop_Name" class="inp text-sm"></div>
+        <div><label class="lbl">رقم الهاتف</label><input type="text" x-model="settingsForm.Shop_Phone" class="inp text-sm"></div>
+        <button @click="saveShopSettings()" class="w-full py-3 bg-amber-600 text-white rounded-2xl font-black text-sm">حفظ البيانات</button>
+      </div>
+
+      <div x-show="isAdmin" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <p class="font-black"><i class="fa-solid fa-users ml-1 text-amber-600"></i> المستخدمين والصلاحيات</p>
+        <p class="text-[10px] font-bold text-slate-400">الموظف المرتبط بمخزن يرى بيانات مخزنه وعملياته فقط، ويتعامل على خزنة مخزنه أو عهدته الشخصية. التكاليف والأرباح وأرصدة الخزائن والعملاء لا تظهر للموظف.</p>
+        <template x-for="u in data.Users" :key="u.Username">
+          <div class="flex justify-between items-center p-3 bg-slate-50 rounded-2xl">
+            <div>
+              <p class="font-black text-sm" x-text="u.Username"></p>
+              <p class="text-[10px] font-bold text-slate-400" x-text="u.Role === 'admin' ? 'مدير - كل الصلاحيات' : 'موظف - ' + (u.Warehouse_ID ? whName(u.Warehouse_ID) : 'كل المخازن')"></p>
+              <p x-show="u.Active === 'لا'" class="text-[10px] font-black text-rose-600">موقوف</p>
+            </div>
+            <div class="flex gap-3">
+              <button @click="openUserModal(u)" class="text-slate-400"><i class="fa-solid fa-pen"></i></button>
+              <button x-show="u.Username !== user.username" @click="confirmDelete('deleteUser', u.Username, 'حذف المستخدم ' + u.Username + '؟', 'username')" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+        </template>
+        <button @click="openUserModal()" class="w-full py-3 bg-slate-800 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-user-plus ml-1"></i> إضافة مستخدم</button>
+      </div>
+
+      <div class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
+        <p class="font-black"><i class="fa-solid fa-key ml-1 text-amber-600"></i> تغيير كلمة المرور</p>
+        <input type="password" x-model="pwForm.oldPassword" placeholder="كلمة المرور الحالية" class="inp text-sm">
+        <input type="password" x-model="pwForm.newPassword" placeholder="كلمة المرور الجديدة" class="inp text-sm">
+        <button @click="changePassword()" class="w-full py-3 bg-slate-800 text-white rounded-2xl font-black text-sm">تغيير</button>
+      </div>
+    </div>
