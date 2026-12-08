@@ -4,7 +4,7 @@
         <div class="flex justify-between items-center">
           <div>
             <p class="font-black"><i class="fa-solid fa-building ml-1 text-amber-600"></i> <span x-text="company ? company.name : ''"></span></p>
-            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : isCloud ? 'نظام أونلاين — Firebase (تحديث لحظي)' : 'نظام أونلاين — Google Sheets'"></p>
+            <p class="text-[11px] font-bold" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'نظام أوفلاين — قاعدة البيانات على هذا الجهاز' : isCloud ? 'نظام أونلاين — Firebase (تحديث لحظي)' : 'نظام Google Sheets القديم (ملغي)'"></p>
           </div>
           <button @click="logout(); coScreen = true" class="mini bg-slate-100 text-slate-700">تبديل / إضافة شركة</button>
         </div>
@@ -21,17 +21,6 @@
             <button @click="toggleBlocked(co)" class="mini" :class="co.blocked ? 'bg-emerald-600 text-white' : 'bg-white text-rose-600'" x-text="co.blocked ? 'تفعيل' : 'إيقاف'"></button>
           </div>
         </template>
-      </div>
-
-      <div x-show="!isOffline && !isCloud" class="bg-white p-5 rounded-3xl shadow-sm space-y-3">
-        <p class="font-black"><i class="fa-solid fa-link ml-1 text-amber-600"></i> رابط الشركة</p>
-        <p class="text-[11px] font-bold text-slate-400">رابط الـ Web App الخاص بالسكريبت (ينتهي بـ /exec). يُحفظ على هذا الجهاز فقط.</p>
-        <input type="url" x-model="apiForm.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">
-        <div class="flex gap-2">
-          <button @click="testApi()" class="flex-1 py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm"><i class="fa-solid fa-plug ml-1"></i> اختبار</button>
-          <button @click="saveApiUrl()" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-floppy-disk ml-1"></i> حفظ</button>
-        </div>
-        <p x-show="apiForm.status" class="text-xs font-black" :class="apiForm.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="apiForm.status"></p>
       </div>
 
       <!-- النسخ الاحتياطي -->

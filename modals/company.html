@@ -2,7 +2,7 @@
 <div x-show="wizard.show" x-cloak class="fixed inset-0 z-[2600] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
   <div class="bg-white w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 max-h-[94vh] overflow-y-auto custom-scrollbar space-y-3">
     <div class="flex justify-between items-center">
-      <h3 class="font-black text-xl" x-text="{offline: 'شركة أوفلاين جديدة', cloud: 'شركة أونلاين جديدة', online: 'ربط شركة Google Sheets', join: 'الانضمام لشركة'}[wizard.mode]"></h3>
+      <h3 class="font-black text-xl" x-text="{offline: 'شركة أوفلاين جديدة', cloud: 'شركة أونلاين جديدة', join: 'الانضمام لشركة'}[wizard.mode]"></h3>
       <button @click="wizard.show = false" class="text-slate-400 text-xl"><i class="fa-solid fa-xmark"></i></button>
     </div>
 
@@ -36,25 +36,17 @@
       </div>
     </template>
 
-    <template x-if="wizard.mode === 'online'">
-      <div class="space-y-3">
-        <div><label class="lbl">رابط الشركة</label><input type="url" x-model="wizard.url" @keyup.enter="connectOnline()" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs"></div>
-        <p x-show="wizard.status" class="text-xs font-black" :class="wizard.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="wizard.status"></p>
-        <button @click="connectOnline()" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">متابعة</button>
-      </div>
-    </template>
-
     <template x-if="wizard.mode === 'join'">
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-2">
           <button @click="openScanner()" class="py-3 bg-amber-600 text-white rounded-2xl font-black text-sm"><i class="fa-solid fa-camera ml-1"></i> مسح QR بالكاميرا</button>
           <label class="py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm text-center cursor-pointer"><i class="fa-solid fa-image ml-1"></i> صورة QR<input type="file" accept="image/*" @change="scanImage($event)" class="hidden"></label>
         </div>
-        <div><label class="lbl">أو الصق رابط الدعوة / رابط الشركة</label><input type="text" x-model="wizard.url" @change="useJoinText(wizard.url)" dir="ltr" class="inp text-xs"></div>
+        <div><label class="lbl">أو الصق رابط الدعوة</label><input type="text" x-model="wizard.url" @change="useJoinText(wizard.url)" dir="ltr" class="inp text-xs"></div>
         <button @click="useJoinText(wizard.url)" class="w-full py-2.5 bg-slate-800 text-white rounded-2xl font-black text-sm">تحقق من الرابط</button>
         <p x-show="wizard.status" class="text-xs font-black" :class="wizard.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="wizard.status"></p>
         <div x-show="wizard.ok"><label class="lbl">اسم الشركة</label><input type="text" x-model="wizard.name" class="inp"></div>
-        <button x-show="wizard.ok" @click="wizard.cid ? saveCloudJoin() : saveOnline(true)" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">انضمام</button>
+        <button x-show="wizard.ok" @click="saveCloudJoin()" class="w-full py-4 bg-amber-600 text-white rounded-2xl font-black">انضمام</button>
         <p class="text-[10px] font-bold text-slate-400">اسم المستخدم وكلمة المرور يعطيهم لك مدير الشركة، والحساب لازم يكون مفعّل.</p>
       </div>
     </template>
@@ -83,20 +75,6 @@
   <button @click="stopScanner()" class="px-6 py-3 bg-white rounded-2xl font-black">إلغاء</button>
 </div>
 
-<!-- ===================== نافذة رابط الاتصال (قبل الدخول) ===================== -->
-<div x-show="apiModal" x-cloak class="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-  <div class="bg-white w-full max-w-md rounded-[2rem] p-6 space-y-3">
-    <h3 class="font-black text-xl"><i class="fa-solid fa-link ml-1 text-amber-600"></i> رابط الشركة</h3>
-    <p class="text-[11px] font-bold text-slate-400">ضع رابط الـ Web App بعد نشر السكريبت (Deploy → Web app). الرابط ينتهي بـ /exec</p>
-    <input type="url" x-model="apiForm.url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="inp text-xs">
-    <p x-show="apiForm.status" class="text-xs font-black" :class="apiForm.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="apiForm.status"></p>
-    <div class="flex gap-2">
-      <button @click="apiModal = false" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black text-sm">إغلاق</button>
-      <button @click="testApi()" class="flex-1 py-3 bg-slate-700 text-white rounded-2xl font-black text-sm">اختبار</button>
-      <button @click="saveApiUrl() && (apiModal = false)" class="flex-1 py-3 bg-amber-600 text-white rounded-2xl font-black text-sm">حفظ</button>
-    </div>
-  </div>
-</div>
 
 
 <!-- ===================== ملف PDF جاهز ===================== -->

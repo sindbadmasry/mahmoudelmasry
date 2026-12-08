@@ -19,8 +19,6 @@ window.KhordaParts.push(() => ({
     saveCompanies() { this.storageSet(COMPANIES_KEY, JSON.stringify(this.companies)); },
     selectCompany(c) {
       this.company = c;
-      this.apiUrl = c.mode === 'online' ? c.url : '';
-      this.apiForm.url = this.apiUrl;
       this.storageSet(CURRENT_KEY, c.id);
       this.ownerList = null;
       this.hookCloud(c);
@@ -132,7 +130,7 @@ window.KhordaParts.push(() => ({
       await this.login();
       this.loginForm.password = '';
     },
-    /** يقبل رابط /exec مباشرة أو رابط دعوة التطبيق (#join=...) */
+    /** يقبل رابط دعوة الشركة (#fb=...) */
     parseJoin(text) {
       text = String(text || '').trim();
       const f = /[#&?]fb=([^&\s]+)/.exec(text);
@@ -141,52 +139,20 @@ window.KhordaParts.push(() => ({
         const cfg = g('cfg');
         return { cloud: true, cid: decodeURIComponent(f[1]), name: g('name'), cfg: cfg ? (() => { try { return JSON.parse(decodeURIComponent(escape(atob(cfg)))); } catch (e) { return null; } })() : null };
       }
-      const m = /[#&?]join=([^&\s]+)(?:&name=([^&\s]*))?/.exec(text);
-      if (m) { const url = decodeURIComponent(m[1]); return this.validUrl(url) ? { url, name: m[2] ? decodeURIComponent(m[2]) : '' } : null; }
-      return this.validUrl(text) ? { url: text, name: '' } : null;
+      return null;
     },
     async useJoinText(text) {
       const j = this.parseJoin(text);
-      if (!j) { this.wizard.ok = false; this.wizard.status = 'الرابط غير صحيح. يجب أن يكون رابط دعوة من مدير الشركة أو رابط /exec'; return; }
-      if (j.cloud) {
-        const cur = KhordaCloud.config();
-        if (j.cfg && !(cur && cur.projectId === j.cfg.projectId)) { try { KhordaCloud.saveConfig(j.cfg); } catch (e) { /* */ } }
-        if (!this.cloudReady) { this.wizard.ok = false; this.wizard.status = 'إعدادات Firebase غير موجودة في الرابط. اطلب رابط دعوة جديد من المدير'; return; }
-        this.wizard.cid = j.cid; this.wizard.url = '';
-        if (j.name) this.wizard.name = j.name;
-        this.wizard.ok = true; this.wizard.status = 'رابط صحيح ✓' + (j.name ? ' — ' + j.name : '');
-        return;
-      }
-      this.wizard.url = j.url;
+      if (!j) { this.wizard.ok = false; this.wizard.status = 'الرابط غير صحيح. يجب أن يكون رابط دعوة من مدير الشركة'; return; }
+      const cur = KhordaCloud.config();
+      if (j.cfg && !(cur && cur.projectId === j.cfg.projectId)) { try { KhordaCloud.saveConfig(j.cfg); } catch (e) { /* */ } }
+      if (!this.cloudReady) { this.wizard.ok = false; this.wizard.status = 'إعدادات Firebase غير موجودة في الرابط. اطلب رابط دعوة جديد من المدير'; return; }
+      this.wizard.cid = j.cid; this.wizard.url = '';
       if (j.name) this.wizard.name = j.name;
-      await this.wizardTest();
-    },
-    async wizardTest() {
-      const w = this.wizard, url = String(w.url || '').trim();
-      if (!this.validUrl(url)) { w.ok = false; w.status = 'الرابط غير صحيح، يجب أن يكون بالشكل https://script.google.com/macros/s/.../exec'; return; }
-      w.status = 'جاري الاختبار...'; w.ok = false;
-      const res = await this.callApi('ping', {}, url);
-      if (res && res.success) {
-        w.ok = true; w.url = url;
-        if (res.company && !w.name) w.name = res.company;
-        w.status = 'تم الاتصال بنجاح ✓' + (res.company ? ' — ' + res.company : '');
-      } else w.status = 'فشل الاتصال: ' + (res && res.error || 'تأكد من الرابط ومن نشر السكريبت بصلاحية Anyone');
-    },
-    async connectOnline() {
-      await this.wizardTest();
-      if (this.wizard.ok) this.saveOnline(false);
-    },
-    saveOnline(join) {
-      const w = this.wizard;
-      if (!w.ok) return;
-      let c = this.companies.find(x => x.mode === 'online' && x.url === w.url);
-      if (!c) { c = { id: 'c-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: w.name.trim() || 'شركة', mode: 'online', url: w.url }; this.companies.push(c); this.saveCompanies(); }
-      this.wizard.show = false; this.coScreen = false;
-      this.selectCompany(c);
-      if (!join) { this.loginForm.username = 'admin'; this.notify('ادخل بـ admin / admin ثم غيّر كلمة المرور من الإعدادات'); }
+      this.wizard.ok = true; this.wizard.status = 'رابط صحيح ✓' + (j.name ? ' — ' + j.name : '');
     },
     handleJoinHash() {
-      if (!/#(join|fb)=/.test(location.hash)) return;
+      if (!/#fb=/.test(location.hash)) return;
       const text = location.hash;
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
       this.openWizard('join');
@@ -194,12 +160,10 @@ window.KhordaParts.push(() => ({
       this.useJoinText(text);
     },
     get joinLink() {
-      if (this.isCloud) {
-        let l = APP_URL + '#fb=' + encodeURIComponent(this.company.id) + '&name=' + encodeURIComponent(this.shopName);
-        if (!KhordaCloud.builtIn()) { const c = Object.assign({}, KhordaCloud.config()); delete c.emulator; l += '&cfg=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c))))); }
-        return l;
-      }
-      return APP_URL + '#join=' + encodeURIComponent(this.apiUrl) + '&name=' + encodeURIComponent(this.shopName);
+      if (!this.isCloud) return '';
+      let l = APP_URL + '#fb=' + encodeURIComponent(this.company.id) + '&name=' + encodeURIComponent(this.shopName);
+      if (!KhordaCloud.builtIn()) { const c = Object.assign({}, KhordaCloud.config()); delete c.emulator; l += '&cfg=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c))))); }
+      return l;
     },
     loadScript(src) {
       return new Promise((resolve, reject) => {
@@ -218,10 +182,6 @@ window.KhordaParts.push(() => ({
       try { await navigator.clipboard.writeText(text); }
       catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (x) {} t.remove(); }
       this.notify(msg || 'تم النسخ');
-    },
-    async copyCode() {
-      try { const r = await fetch('Code.gs', { cache: 'no-cache' }); await this.copyText(await r.text(), 'تم نسخ كود النظام — الصقه في Apps Script'); }
-      catch (e) { this.notify('تعذر نسخ الكود', 'error'); }
     },
     async openScanner() {
       this.scanW = { show: true, error: '' };

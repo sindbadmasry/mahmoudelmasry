@@ -1,16 +1,4 @@
 window.KhordaParts.push(() => ({
-    /* ---------- النسخ على Google Drive ---------- */
-    get driveLastText() { const [d, src] = String(this.setting('Last_Drive_Backup', '')).split(' | '); return this.fmtDate(d, true) + (src ? ' (' + src + ')' : ''); },
-    async saveAutoBackup() {
-      await this.run('setAutoBackup', { enabled: this.driveForm.enabled, hour: this.driveForm.hour, keep: this.driveForm.keep }, this.driveForm.enabled ? 'تم تفعيل النسخ اليومي على Drive' : 'تم إيقاف النسخ اليومي');
-    },
-    async backupToDrive() {
-      this.loading = true; this.loadingText = 'جاري حفظ النسخة...';
-      const res = await this.callApi('backupToDrive', {}, null, { withData: true });
-      this.loading = false; this.loadingText = '';
-      if (res && res.success) { this.notify('تم حفظ النسخة: ' + res.name); if (res.data) this.applyData(res.data); }
-      else this.notify(res && res.error || 'فشل حفظ النسخة', 'error');
-    },
     async changePassword() {
       if (!this.pwForm.oldPassword || !this.pwForm.newPassword) return this.notify('أدخل كلمتي المرور', 'error');
       if (await this.run('changePassword', this.pwForm, 'تم تغيير كلمة المرور')) this.pwForm = { oldPassword: '', newPassword: '' };

@@ -168,8 +168,8 @@ window.KhordaParts.push(() => ({
       if (!(id in this.localPhotos)) { this.localPhotos[id] = ''; KhordaLocal.photo(id).then(u => { this.localPhotos[id] = u; }); }
       return this.localPhotos[id];
     },
-    photoThumb(id) { return String(id).startsWith('LOCAL-') ? this.localPhoto(id) : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w200'; },
-    photoUrl(id) { return String(id).startsWith('LOCAL-') ? this.localPhoto(id) : 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'; },
+    photoThumb(id) { return this.localPhoto(id); },
+    photoUrl(id) { return this.localPhoto(id); },
     resizeImage(file, max = 1280, q = 0.7) {
       return new Promise((resolve, reject) => {
         const img = new Image();

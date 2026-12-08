@@ -1,14 +1,13 @@
 /**
  * المحرك المحلي (النظام الأوفلاين)
  * -------------------------------------------------------------
- * يشغّل نفس ملف Code.gs (الباك اند) داخل التطبيق بدلاً من Google Apps Script،
- * مع بدائل محلية لخدمات جوجل: الجداول تُحفظ في قاعدة بيانات المتصفح (IndexedDB)
- * والصور تُحفظ على الجهاز. كل الحسابات والصلاحيات هي نفسها بالضبط في النظامين.
+ * يشغّل منطق النظام (backend.js) داخل التطبيق: الجداول تُحفظ في قاعدة بيانات
+ * المتصفح (IndexedDB) والصور تُحفظ على الجهاز. نفس المنطق يستخدمه محرك Firebase.
  */
 (function () {
   'use strict';
 
-  /* ---------- SHA-256 / HMAC متزامنة (Code.gs يحتاجها بشكل متزامن) ---------- */
+  /* ---------- SHA-256 / HMAC متزامنة (منطق النظام يحتاجها بشكل متزامن) ---------- */
   const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
     0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
     0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
@@ -43,7 +42,6 @@
 
   const enc = new TextEncoder(), dec = new TextDecoder();
   const toBytes = v => v instanceof Uint8Array ? v : Array.isArray(v) ? Uint8Array.from(v.map(b => b & 255)) : enc.encode(String(v));
-  const signed = bytes => Array.from(bytes, b => (b > 127 ? b - 256 : b));
 
   function hmac(value, key) {
     let k = toBytes(key);
@@ -108,7 +106,7 @@
     });
   }
 
-  /* ---------- بديل جدول Google Sheets ---------- */
+  /* ---------- جدول بيانات (صفوف وأعمدة) ---------- */
   class Sheet {
     constructor(name, rows, engine) { this.n = name; this.rows = rows || []; this.e = engine; }
     touch() { this.e.dirty.add(this.n); }
@@ -117,7 +115,6 @@
     getLastColumn() { return this.rows.reduce((m, r) => Math.max(m, r.length), 0); }
     appendRow(r) { this.rows.length = this.getLastRow(); this.rows.push(r.slice()); this.touch(); }
     deleteRow(r) { this.rows.splice(r - 1, 1); this.touch(); }
-    setFrozenRows() {}
     clearContents() { this.rows = []; this.touch(); }
     getDataRange() {
       const w = this.getLastColumn(), n = this.getLastRow();
@@ -127,7 +124,6 @@
       const s = this;
       return {
         setValues(v) { v.forEach((row, i) => { while (s.rows.length < r + i) s.rows.push([]); row.forEach((x, j) => { s.rows[r - 1 + i][c - 1 + j] = x; }); }); s.touch(); return this; },
-        setFontWeight() { return this; },
         clearContent() { for (let i = 0; i < nr; i++) { const row = s.rows[r - 1 + i]; if (row) for (let j = 0; j < nc; j++) row[c - 1 + j] = ''; } s.touch(); return this; },
         getValues() { const o = []; for (let i = 0; i < nr; i++) { o.push([]); for (let j = 0; j < nc; j++) { const v = (s.rows[r - 1 + i] || [])[c - 1 + j]; o[i].push(v === undefined || v === null ? '' : v); } } return o; }
       };
@@ -137,7 +133,7 @@
   let CODE_TEXT = null;
   async function backendCode() {
     if (!CODE_TEXT) {
-      const res = await fetch('Code.gs', { cache: 'no-cache' }).catch(() => fetch('Code.gs'));
+      const res = await fetch('backend.js', { cache: 'no-cache' }).catch(() => fetch('backend.js'));
       if (!res.ok) throw new Error('تعذر تحميل محرك النظام');
       CODE_TEXT = await res.text();
     }
@@ -173,11 +169,9 @@
 
     async loadCode() {
       const code = await backendCode();
-      const shims = this.shims();
-      const names = Object.keys(shims);
       // eslint-disable-next-line no-new-func
-      const factory = new Function(...names, code + '\n;return { doPost: doPost, exportAll: exportAll_, setup: setup_, reset: resetCache_, makeToken: makeToken_, SHEETS: SHEETS, PERIOD_SHEETS: PERIOD_SHEETS };');
-      this.api = factory(...names.map(n => shims[n]));
+      const factory = new Function('HOST', code + '\n;return { handle: handle, exportAll: exportAll_, setup: setup_, reset: resetCache_, makeToken: makeToken_, SHEETS: SHEETS, PERIOD_SHEETS: PERIOD_SHEETS };');
+      this.api = factory(this.host());
     }
 
     /** يستبدل كل الجداول (يستخدمه محرك Firebase قبل كل عملية) */
@@ -188,62 +182,32 @@
       if (this.api) this.api.reset();
     }
 
-    shims() {
+    /** الخدمات التي يحتاجها منطق النظام: الجداول، الإعدادات، التشفير، الملفات */
+    host() {
       const self = this;
-      const ss = {
-        getSheetByName: n => self.sheets[n] || null,
-        insertSheet: n => { const s = new Sheet(n, [], self); self.sheets[n] = s; self.order.push(s); self.dirty.add(n); return s; },
-        getSheets: () => self.order.slice(),
-        deleteSheet: () => {},
-        getUrl: () => '',
-        getId: () => self.cid
-      };
-      const blob = (data, mime, name) => ({
-        data, mime, name,
-        getBytes: () => toBytes(data),
-        getDataAsString: () => typeof data === 'string' ? data : dec.decode(toBytes(data)),
-        setName(n) { this.name = n; return this; },
-        getName() { return this.name; }
-      });
-      const folder = {
-        getId: () => 'LOCAL-FOLDER', getUrl: () => '', isTrashed: () => false,
-        createFile(b) {
-          const id = 'LOCAL-' + uuid();
-          self.pendingFiles[id] = { name: b.name, mime: b.mime || 'image/jpeg', bytes: b.getBytes() };
-          return { getId: () => id, getName: () => b.name, setSharing() {}, setTrashed() {} };
-        },
-        getFiles: () => ({ hasNext: () => false, next: () => null })
-      };
+      const b64url = bytes => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_');
       return {
-        SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, create: () => ss, getUi: () => ({ alert() {}, createMenu: () => ({ addItem() { return this; }, addToUi() {} }) }) },
-        PropertiesService: { getScriptProperties: () => ({
-          getProperty: k => (k in self.props ? self.props[k] : null),
-          setProperty: (k, v) => { self.props[k] = String(v); self.propsDirty = true; },
-          deleteProperty: k => { delete self.props[k]; self.propsDirty = true; }
-        }) },
-        LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-        ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
-        Logger: { log() {} },
-        Session: { getScriptTimeZone: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'GMT'; } } },
-        DriveApp: {
-          createFolder: () => folder, getFolderById: () => folder, getRootFolder: () => folder,
-          Access: { ANYONE_WITH_LINK: 1 }, Permission: { VIEW: 1 }
+        db: {
+          getSheetByName: n => self.sheets[n] || null,
+          insertSheet: n => { const s = new Sheet(n, [], self); self.sheets[n] = s; self.order.push(s); self.dirty.add(n); return s; },
+          getSheets: () => self.order.slice()
         },
-        UrlFetchApp: { fetch: () => { throw new Error('غير متاح في النظام الأوفلاين'); } },
-        ScriptApp: {
-          getOAuthToken: () => '', getProjectTriggers: () => [], deleteTrigger() {},
-          newTrigger: () => ({ timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, create() { return {}; } })
+        props: {
+          get: k => (k in self.props ? self.props[k] : null),
+          set: (k, v) => { self.props[k] = String(v); self.propsDirty = true; },
+          del: k => { delete self.props[k]; self.propsDirty = true; }
         },
-        Utilities: {
-          DigestAlgorithm: { SHA_256: 'SHA_256' }, Charset: { UTF_8: 'UTF_8' },
-          computeDigest: (alg, text) => signed(sha256(toBytes(text))),
-          computeHmacSha256Signature: (value, key) => signed(hmac(value, key)),
-          base64EncodeWebSafe: data => b64(toBytes(data)).replace(/\+/g, '-').replace(/\//g, '_'),
-          base64DecodeWebSafe: s => signed(unb64(String(s).replace(/-/g, '+').replace(/_/g, '/'))),
-          base64Decode: s => unb64(String(s)),
-          newBlob: blob,
-          getUuid: uuid,
-          formatDate: formatDate
+        uuid,
+        sha256Hex: text => Array.from(sha256(enc.encode(String(text))), b => b.toString(16).padStart(2, '0')).join(''),
+        hmacB64url: (value, key) => b64url(hmac(value, key)),
+        b64url: text => b64url(enc.encode(String(text))),
+        unb64url: s => dec.decode(unb64(String(s).replace(/-/g, '+').replace(/_/g, '/'))),
+        formatDate: (d, tz, fmt) => formatDate(d, tz, fmt),
+        tz: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'GMT'; } },
+        saveFile: (name, mime, b64data) => {
+          const id = 'LOCAL-' + uuid();
+          self.pendingFiles[id] = { name, mime: mime || 'image/jpeg', bytes: unb64(String(b64data)) };
+          return id;
         }
       };
     }
@@ -254,8 +218,8 @@
         await this.ready;
         let res;
         try {
-          const out = this.api.doPost({ postData: { contents: JSON.stringify(body) } });
-          res = JSON.parse(out.t);
+          // نسخة JSON حتى لا تتسرب كائنات (تواريخ...) بين التطبيق والمحرك
+          res = JSON.parse(JSON.stringify(this.api.handle(JSON.parse(JSON.stringify(body)))));
         } catch (e) {
           res = { success: false, error: String(e && e.message || e) };
         }

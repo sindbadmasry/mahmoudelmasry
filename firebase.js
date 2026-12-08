@@ -1,7 +1,7 @@
 /**
  * تشغيل الشركات على Firebase (خطة Spark المجانية) بدون أي سيرفر.
  * -------------------------------------------------------------
- * منطق النظام كله (Code.gs) يعمل داخل التطبيق كما في النظام الأوفلاين،
+ * منطق النظام كله (backend.js) يعمل داخل التطبيق كما في النظام الأوفلاين،
  * و Firestore قاعدة بيانات فقط:
  *  - كل شركة لها مساحة منفصلة: companies/{cid}
  *  - صفوف الجداول مجمّعة في مستندات قليلة (store): الجداول الثابتة في مستند واحد،
@@ -301,7 +301,7 @@
         const token = this.api.makeToken(this.me.username, this.me.role);
         let res;
         try {
-          res = JSON.parse(this.api.doPost({ postData: { contents: JSON.stringify(Object.assign({}, body, { token })) } }).t);
+          res = JSON.parse(JSON.stringify(this.api.handle(JSON.parse(JSON.stringify(Object.assign({}, body, { token }))))));
         } catch (e) { return { success: false, error: String(e && e.message || e) }; }
         const files = this.pendingFiles; this.pendingFiles = {};
         if (!res.success || READ[action]) return res;

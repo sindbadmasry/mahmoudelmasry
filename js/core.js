@@ -1,7 +1,6 @@
-const API_URL_KEY = 'scrap_api_url';
 const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
 const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
-const APP_VERSION = '5.8.0';
+const APP_VERSION = '5.9.0';
 const SESSION_KEY = 'scrap_session';
 const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
@@ -82,7 +81,6 @@ function scrapApp() {
     isLoggedIn: false,
     user: { username: '', role: '' },
     token: '',
-    apiUrl: '',
     defaultWh: '',
     currentTab: 'home',
     tabs: [
@@ -102,13 +100,11 @@ function scrapApp() {
     txSearch: '', txFilter: 'all', matSearch: '', partySearch: '', partyFilter: 'all', stockWh: '', stockCat: '',
     expSub: 'list', expFilter: { cat: '', q: '' }, workerSearch: '', showInactive: false,
 
-    apiModal: false,
-    apiForm: { url: '', status: '', ok: false },
     invModal: { show: false }, invForm: { Source: '', lines: [], Photos: [], newPhotos: [], T: { on: false, Mode: 'fixed', Rate: '', Amount: '', Party: '', Pay: 'now', In_Cost: false, Source: '' } }, lineKey: 0,
     priceBoard: { show: false, rows: [], scalePacks: true }, priceHist: { show: false, id: '' },
     attW: { show: false, day: '', rows: [] }, auditW: { show: false, rows: [], filter: '' },
     userModal: { show: false }, queueModal: false, queue: [], failedQueue: [], online: true, flushing: false,
-    hover: { daily: null, price: null }, showDailyTable: false, driveForm: { enabled: false, hour: 2, keep: 30 },
+    hover: { daily: null, price: null }, showDailyTable: false,
     companies: [], company: null, coScreen: false, isNative: false, updateInfo: null,
     wizard: { show: false, mode: '', name: '', adminUser: 'admin', pass: '', pass2: '', url: '', status: '', ok: false, cfg: '', cid: '' },
     ownerList: null,
@@ -146,17 +142,6 @@ function scrapApp() {
       this.isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
       this.setMonth();
       try { this.companies = JSON.parse(this.storageGet(COMPANIES_KEY) || '[]'); } catch (e) { this.companies = []; }
-      // ترحيل الإعداد القديم (رابط واحد) إلى شركة أونلاين
-      const oldUrl = this.storageGet(API_URL_KEY);
-      if (!this.companies.length && oldUrl) {
-        const id = 'c-' + Date.now().toString(36);
-        let name = 'شركتي';
-        try { const c = JSON.parse(this.storageGet(CACHE_KEY) || 'null'); const s = c && c.data && (c.data.Settings || []).find(x => x.Key === 'Shop_Name'); if (s && s.Value) name = s.Value; } catch (e) {}
-        this.companies = [{ id, name, mode: 'online', url: oldUrl }];
-        [SESSION_KEY, QUEUE_KEY, FAILED_KEY, CACHE_KEY, 'scrap_default_wh'].forEach(k => { const v = this.storageGet(k); if (v !== null) this.storageSet(k + ':' + id, v); });
-        this.saveCompanies();
-        this.storageSet(CURRENT_KEY, id);
-      }
       kv.get('dir').then(h => { if (h) this.backupDirName = h.name; });
       this.online = navigator.onLine !== false;
       window.addEventListener('online', () => { this.online = true; this.flushQueue(); });

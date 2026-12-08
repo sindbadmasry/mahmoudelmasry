@@ -10,7 +10,7 @@
       <div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between items-center gap-2" :class="company && company.id === c.id ? 'ring-2 ring-amber-400' : ''">
         <button @click="switchCompany(c)" class="flex-1 text-right">
           <p class="font-black" x-text="c.name"></p>
-          <p class="text-[11px] font-bold" :class="c.mode === 'offline' ? 'text-slate-500' : 'text-emerald-700'" x-text="{offline: 'أوفلاين — البيانات على هذا الجهاز', cloud: 'أونلاين — Firebase', online: 'أونلاين — Google Sheets'}[c.mode]"></p>
+          <p class="text-[11px] font-bold" :class="c.mode === 'offline' ? 'text-slate-500' : 'text-emerald-700'" x-text="{offline: 'أوفلاين — البيانات على هذا الجهاز', cloud: 'أونلاين — Firebase', online: 'Google Sheets — نظام قديم ملغي (احذفها)'}[c.mode]"></p>
         </button>
         <button @click="confirmAction('إزالة ' + c.name + ' من هذا الجهاز؟' + (c.mode === 'offline' ? ' تحذير: كل بيانات هذه الشركة على الجهاز ستُحذف نهائياً.' : ' (البيانات الأونلاين لن تتأثر)'), () => removeCompany(c))" class="p-2 text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
       </div>
@@ -23,7 +23,6 @@
       <p class="font-black"><i class="fa-solid fa-cloud ml-1 text-emerald-600"></i> شركة أونلاين</p>
       <p class="text-[11px] font-bold text-slate-500">قاعدة بيانات Firebase مشتركة، وأكثر من جهاز وموظف في نفس الوقت، والتحديث لحظي.</p>
     </button>
-    <button @click="openWizard('online')" class="w-full py-2 text-[11px] font-black text-slate-400 underline">ربط شركة على Google Sheets (النظام القديم)</button>
     <button @click="openWizard('join')" class="w-full p-4 bg-amber-600 text-white rounded-2xl shadow-lg text-right">
       <p class="font-black"><i class="fa-solid fa-qrcode ml-1"></i> الانضمام لشركة أونلاين</p>
       <p class="text-[11px] font-bold opacity-90">امسح QR الشركة أو الصق رابط الدعوة من مدير الشركة</p>
@@ -38,15 +37,14 @@
     <div class="text-center mb-6">
       <img src="icon-192.png" alt="" class="w-24 h-24 rounded-full mx-auto mb-4 shadow-xl shadow-amber-200">
       <h2 class="text-2xl font-black text-slate-800" x-text="company ? company.name : ''"></h2>
-      <p class="text-[11px] font-black mt-1" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'أوفلاين — على هذا الجهاز' : isCloud ? 'أونلاين — Firebase' : 'أونلاين — Google Sheets'"></p>
+      <p class="text-[11px] font-black mt-1" :class="isOffline ? 'text-slate-500' : 'text-emerald-700'" x-text="isOffline ? 'أوفلاين — على هذا الجهاز' : isCloud ? 'أونلاين — Firebase' : 'Google Sheets — نظام قديم ملغي'"></p>
     </div>
     <div x-show="updateInfo" class="mb-4 p-3 bg-sky-50 rounded-2xl text-xs font-black text-sky-800 flex justify-between items-center"><span x-text="'تحديث جديد متاح: ' + (updateInfo ? updateInfo.version : '')"></span><button @click="openUpdate()" class="mini bg-white">تنزيل</button></div>
     <div class="space-y-4">
       <input type="text" x-model="loginForm.username" placeholder="اسم المستخدم" class="inp p-5 text-center">
       <input type="password" x-model="loginForm.password" @keyup.enter="login()" placeholder="كلمة المرور" class="inp p-5 text-center">
       <button @click="login()" class="w-full py-5 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl font-black text-lg shadow-lg shadow-amber-200 transition-all active:scale-95">دخول</button>
-      <div class="grid gap-2" :class="isOffline || isCloud ? 'grid-cols-1' : 'grid-cols-2'">
-        <button x-show="!isOffline && !isCloud" @click="openApiModal()" class="py-3 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm"><i class="fa-solid fa-link ml-1"></i> رابط الشركة</button>
+      <div class="grid gap-2 grid-cols-1">
         <button @click="coScreen = true" class="py-3 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm"><i class="fa-solid fa-building ml-1"></i> تغيير الشركة</button>
       </div>
     </div>

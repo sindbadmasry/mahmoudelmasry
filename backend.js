@@ -1,19 +1,10 @@
 /**
- * نظام إدارة مخزن الخردة - الباك اند (Google Apps Script)
+ * نظام إدارة مخزن الخردة - منطق النظام (الحسابات والصلاحيات)
  * ------------------------------------------------------------
- * طريقة التركيب:
- * 1) أنشئ Google Sheet جديد  ->  Extensions  ->  Apps Script
- * 2) امسح الكود الموجود والصق هذا الملف بالكامل ثم احفظ.
- * 3) إنشاء الجداول: من شريط الأدوات اختر الدالة  setup  ثم اضغط Run (▶) ووافق على الصلاحيات.
- *    (مهم بعد كل تحديث للكود: شغّل setup مرة واحدة حتى توافق على أي صلاحيات جديدة مثل Google Drive)
- * 4) Deploy -> New deployment -> Web app
- *      Execute as: Me
- *      Who has access: Anyone
- * 5) انسخ رابط الـ Web app (ينتهي بـ /exec) وضعه في التطبيق من شاشة الإعدادات.
- * 6) أول دخول: المستخدم admin وكلمة المرور admin  (غيّرها فوراً من الإعدادات).
- *
- * عند تعديل الكود لاحقاً: Deploy -> Manage deployments -> Edit -> New version (حتى يبقى نفس الرابط).
- * الشيتات والأعمدة الجديدة تُنشأ تلقائياً، والبيانات القديمة تُرحَّل تلقائياً.
+ * يعمل داخل التطبيق نفسه بدون أي سيرفر:
+ *  - النظام الأوفلاين (engine.js): الجداول في قاعدة بيانات الجهاز.
+ *  - النظام الأونلاين (firebase.js): الجداول في Firestore.
+ * الخدمات الخارجية (التخزين، التشفير، الملفات) يوفرها المحرك عبر الكائن HOST.
  */
 
 const SCHEMA_VERSION = '7';
@@ -51,83 +42,22 @@ const READ_ACTIONS = ['ping', 'login', 'getAllData', 'exportAll', 'requestCode',
 const TOKEN_DAYS = 30;
 const STATUS_DAYS = { 'حاضر': 1, 'نصف يوم': 0.5, 'غائب': 0 };
 
-/* ====================== تشغيل يدوي من المحرر ====================== */
-
-/**
- * شغّل هذه الدالة من محرر Apps Script (اخترها من القائمة ثم Run) لإنشاء كل الجداول
- * والموافقة على الصلاحيات. آمنة للتشغيل أكثر من مرة: لا تمسح أي بيانات.
- */
-function setup() {
-  PropertiesService.getScriptProperties().deleteProperty('SCHEMA_VERSION');
-  setup_();
-  const ss = ss_();
-  removeDefaultSheet_(ss);
-  try { DriveApp.getRootFolder(); } catch (e) { /* لطلب صلاحية Drive */ }
-  const msg = 'تم إنشاء الجداول بنجاح (' + Object.keys(SHEETS).length + ' جدول)\nالشيت: ' + ss.getUrl() + '\nالدخول: admin / admin';
-  Logger.log(msg);
-  return msg;
-}
-
-/** النسخ الاحتياطي اليومي على Google Drive (يُشغّل تلقائياً بالجدولة) */
-function dailyBackup() {
-  resetCache_();
-  setup_();
-  return driveBackup_('تلقائي');
-}
-
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('مخزن الخردة')
-    .addItem('إنشاء / تحديث الجداول', 'setupFromMenu')
-    .addItem('نسخة احتياطية على Drive الآن', 'backupFromMenu')
-    .addToUi();
-}
-
-function setupFromMenu() { SpreadsheetApp.getUi().alert(setup()); }
-function backupFromMenu() { const r = dailyBackup(); SpreadsheetApp.getUi().alert('تم حفظ النسخة: ' + r.name); }
-
-function removeDefaultSheet_(ss) {
-  ss.getSheets().forEach(sh => {
-    const name = sh.getName();
-    if (SHEETS[name]) return;
-    if (['Sheet1', 'ورقة1', 'ورقة 1', 'الورقة1'].indexOf(name) >= 0 && sh.getLastRow() === 0 && ss.getSheets().length > 1) {
-      ss.deleteSheet(sh);
-    }
-  });
-}
-
 /* ====================== نقاط الدخول ====================== */
 
-function doGet(e) {
-  return json_({ success: true, app: 'scrap-warehouse', message: 'الخادم يعمل. استخدم POST للتعامل مع التطبيق.' });
-}
-
-function doPost(e) {
+/** تنفيذ طلب من التطبيق: { action, data, token, ref, withData } ← نتيجة */
+function handle(req) {
   resetCache_();
-  let req;
-  try {
-    req = JSON.parse(e.postData.contents || '{}');
-  } catch (err) {
-    return json_({ success: false, error: 'طلب غير صالح' });
-  }
+  req = req || {};
   const action = req.action;
   const data = req.data || {};
-
-  const lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(25000);
-  } catch (err) {
-    return json_({ success: false, error: 'الخادم مشغول، حاول مرة أخرى' });
-  }
-
   try {
     setup_();
 
-    if (action === 'ping') return json_({ success: true, message: 'تم الاتصال بنجاح', time: new Date().toISOString(), app: 'scrap-warehouse', version: SCHEMA_VERSION, company: clean_(settingValue_('Shop_Name')) });
-    if (action === 'login') return json_(login_(data));
+    if (action === 'ping') return ({ success: true, message: 'تم الاتصال بنجاح', time: new Date().toISOString(), app: 'scrap-warehouse', version: SCHEMA_VERSION, company: clean_(settingValue_('Shop_Name')) });
+    if (action === 'login') return (login_(data));
 
     const user = verifyToken_(req.token);
-    if (!user) return json_({ success: false, error: 'انتهت الجلسة، سجّل الدخول مرة أخرى', authError: true });
+    if (!user) return ({ success: false, error: 'انتهت الجلسة، سجّل الدخول مرة أخرى', authError: true });
 
     const isWrite = READ_ACTIONS.indexOf(action) < 0;
     // منع تكرار نفس العملية (مثلاً عند إعادة الإرسال بعد انقطاع الإنترنت)
@@ -135,7 +65,7 @@ function doPost(e) {
     if (isWrite && ref && readSheet_('Requests').some(r => r.Ref === ref)) {
       const dup = { success: true, duplicate: true };
       if (req.withData) dup.data = getAllData_(user);
-      return json_(dup);
+      return (dup);
     }
 
     const admin = fn => () => { requireAdmin_(user); return fn(); };
@@ -193,8 +123,6 @@ function doPost(e) {
       requestCode:        admin(() => requestCode_(data, user)),
       closePeriod:        admin(() => closePeriod_(data, user)),
       restoreAll:         admin(() => restoreAll_(data, user)),
-      backupToDrive:      admin(() => driveBackup_('يدوي - ' + user.username)),
-      setAutoBackup:      admin(() => setAutoBackup_(data)),
       getAudit:           admin(() => getAudit_(data)),
       // الإعدادات والمستخدمين
       saveSetting:        admin(() => saveSetting_(data.key, data.value)),
@@ -205,17 +133,15 @@ function doPost(e) {
     };
 
     const fn = handlers[action];
-    if (!fn) return json_({ success: false, error: 'إجراء غير معروف: ' + action });
+    if (!fn) return ({ success: false, error: 'إجراء غير معروف: ' + action });
     const result = fn();
     if (isWrite && result && result.success) {
       if (ref) rememberRequest_(ref, action, user);
       if (req.withData) result.data = getAllData_(user);
     }
-    return json_(result);
+    return (result);
   } catch (err) {
-    return json_({ success: false, error: String(err.message || err) });
-  } finally {
-    lock.releaseLock();
+    return { success: false, error: String(err.message || err) };
   }
 }
 
@@ -225,31 +151,8 @@ let CACHE_ = {}, HEAD_ = {};
 function resetCache_() { CACHE_ = {}; HEAD_ = {}; }
 function invalidate_(name) { delete CACHE_[name]; }
 
-function json_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}
-
-let SS_CACHE_ = null;
-function ss_() {
-  if (SS_CACHE_) return SS_CACHE_;
-  let ss = null;
-  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
-  if (!ss) {
-    const props = PropertiesService.getScriptProperties();
-    const id = props.getProperty('SPREADSHEET_ID');
-    if (id) {
-      ss = SpreadsheetApp.openById(id);
-    } else {
-      ss = SpreadsheetApp.create('مخزن الخردة - قاعدة البيانات');
-      props.setProperty('SPREADSHEET_ID', ss.getId());
-    }
-  }
-  SS_CACHE_ = ss;
-  return ss;
-}
-
 function sheet_(name) {
-  return ss_().getSheetByName(name);
+  return HOST.db.getSheetByName(name);
 }
 
 function headers_(name) {
@@ -335,7 +238,7 @@ function deleteById_(name, id, user) {
 }
 
 function newId_(prefix) {
-  return prefix + '-' + Utilities.formatDate(new Date(), 'GMT', 'yyMMddHHmmss') + '-' + Math.floor(Math.random() * 9000 + 1000);
+  return prefix + '-' + HOST.formatDate(new Date(), 'GMT', 'yyMMddHHmmss') + '-' + Math.floor(Math.random() * 9000 + 1000);
 }
 
 function num_(v) {
@@ -371,11 +274,11 @@ function dayKey_(v) {
   const t = clean_(v);
   if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
   const d = new Date(v);
-  return isNaN(d) ? '' : Utilities.formatDate(d, tz_(), 'yyyy-MM-dd');
+  return isNaN(d) ? '' : HOST.formatDate(d, tz_(), 'yyyy-MM-dd');
 }
 
 function tz_() {
-  try { return Session.getScriptTimeZone() || 'GMT'; } catch (e) { return 'GMT'; }
+  return HOST.tz() || 'GMT';
 }
 
 function stamp_(obj, opts, prefix, user) {
@@ -417,26 +320,23 @@ function getAudit_(data) {
 /* ====================== التهيئة والترحيل ====================== */
 
 function setup_() {
-  const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('TOKEN_SECRET')) {
-    props.setProperty('TOKEN_SECRET', Utilities.getUuid() + Utilities.getUuid());
-  }
-  const ss = ss_();
+  const props = HOST.props;
+  if (!props.get('TOKEN_SECRET')) props.set('TOKEN_SECRET', HOST.uuid() + HOST.uuid());
+  const ss = HOST.db;
   const allExist = Object.keys(SHEETS).every(n => ss.getSheetByName(n));
-  if (allExist && props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
+  if (allExist && props.get('SCHEMA_VERSION') === SCHEMA_VERSION) return;
 
   Object.keys(SHEETS).forEach(name => {
     let sh = ss.getSheetByName(name);
     if (!sh) {
       sh = ss.insertSheet(name);
-      sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]).setFontWeight('bold');
-      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]);
       return;
     }
     const existing = sh.getLastColumn() > 0 ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];
     const missing = SHEETS[name].filter(h => existing.indexOf(h) < 0);
     if (missing.length) {
-      sh.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+      sh.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
     }
   });
   resetCache_();
@@ -462,7 +362,7 @@ function setup_() {
     });
   }
 
-  props.setProperty('SCHEMA_VERSION', SCHEMA_VERSION);
+  props.set('SCHEMA_VERSION', SCHEMA_VERSION);
 }
 
 function mainWarehouseId_() {
@@ -479,18 +379,16 @@ function generalCashboxId_() {
 /* ====================== المصادقة والصلاحيات ====================== */
 
 function hash_(text) {
-  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'scrap::' + text, Utilities.Charset.UTF_8);
-  return bytes.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
+  return HOST.sha256Hex('scrap::' + text);
 }
 
 function sign_(payload) {
-  const secret = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
-  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret));
+  return HOST.hmacB64url(payload, HOST.props.get('TOKEN_SECRET'));
 }
 
 function makeToken_(username, role) {
   const exp = Date.now() + TOKEN_DAYS * 24 * 3600 * 1000;
-  const payload = Utilities.base64EncodeWebSafe(JSON.stringify({ u: username, r: role, e: exp }), Utilities.Charset.UTF_8);
+  const payload = HOST.b64url(JSON.stringify({ u: username, r: role, e: exp }));
   return payload + '.' + sign_(payload);
 }
 
@@ -500,7 +398,7 @@ function verifyToken_(token) {
   if (sign_(parts[0]) !== parts[1]) return null;
   let data;
   try {
-    data = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString('UTF-8'));
+    data = JSON.parse(HOST.unb64url(parts[0]));
   } catch (e) { return null; }
   if (!data.e || data.e < Date.now()) return null;
   const u = findById_('Users', data.u, 'Username');
@@ -1019,16 +917,13 @@ function deleteInvoice_(id, user) {
   return { success: true };
 }
 
-/** رفع صورة (عربية / بضاعة) إلى Google Drive */
+/** حفظ صورة (عربية / بضاعة): على الجهاز في الأوفلاين، وفي Firestore في الأونلاين */
 function uploadPhoto_(data, user) {
   const b64 = clean_(data.data).replace(/^data:[^,]+,/, '');
   if (!b64) throw new Error('لا توجد صورة');
   if (b64.length > 8 * 1024 * 1024) throw new Error('الصورة كبيرة جداً');
-  const folder = driveFolder_('PHOTO_FOLDER_ID', 'صور مخزن الخردة');
-  const name = (clean_(data.name) || 'صورة') + ' - ' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH-mm-ss') + '.jpg';
-  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', name));
-  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* قد تمنعه سياسة الحساب */ }
-  return { success: true, id: file.getId() };
+  const name = (clean_(data.name) || 'صورة') + ' - ' + HOST.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH-mm-ss') + '.jpg';
+  return { success: true, id: HOST.saveFile(name, 'image/jpeg', b64) };
 }
 
 /* ====================== حركات المخزون: نقل / هالك / جرد ====================== */
@@ -1521,85 +1416,34 @@ function exportAll_() {
   return { success: true, backup: { app: 'scrap-warehouse', schema: SCHEMA_VERSION, exported_at: new Date().toISOString(), sheets: sheets } };
 }
 
-function driveFolder_(propKey, name) {
-  const props = PropertiesService.getScriptProperties();
-  const id = props.getProperty(propKey);
-  if (id) {
-    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* أنشئ فولدر جديد */ }
-  }
-  const folder = DriveApp.createFolder(name);
-  props.setProperty(propKey, folder.getId());
-  return folder;
-}
-
-/** نسخة على Google Drive: ملف استرجاع JSON + ملف Excel، والاحتفاظ بآخر N نسخة */
-function driveBackup_(source) {
-  const folder = driveFolder_('BACKUP_FOLDER_ID', 'نسخ مخزن الخردة');
-  const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd_HH-mm');
-  const name = 'khorda-backup-' + stamp;
-  const json = JSON.stringify(exportAll_().backup);
-  folder.createFile(Utilities.newBlob(json, 'application/json', name + '.json'));
-  try {
-    const ss = ss_();
-    const url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx';
-    const blob = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob();
-    folder.createFile(blob.setName(name + '.xlsx'));
-  } catch (e) { /* ملف JSON يكفي للاسترجاع */ }
-
-  const keep = Math.max(num_(settingValue_('Drive_Keep')) || 30, 1);
-  const files = [];
-  const it = folder.getFiles();
-  while (it.hasNext()) files.push(it.next());
-  const stamps = [];
-  files.forEach(f => { const m = /khorda-backup-([\d_-]+)\./.exec(f.getName()); if (m && stamps.indexOf(m[1]) < 0) stamps.push(m[1]); });
-  stamps.sort().reverse();
-  const drop = stamps.slice(keep);
-  files.forEach(f => { const m = /khorda-backup-([\d_-]+)\./.exec(f.getName()); if (m && drop.indexOf(m[1]) >= 0) f.setTrashed(true); });
-
-  saveSetting_('Last_Drive_Backup', new Date().toISOString() + ' | ' + source);
-  saveSetting_('Drive_Folder_Url', folder.getUrl());
-  return { success: true, name: name, url: folder.getUrl() };
-}
-
 function settingValue_(key) {
   const s = readSheet_('Settings').find(x => x.Key === key);
   return s ? s.Value : '';
 }
 
-/** تفعيل / إيقاف النسخ اليومي التلقائي على Drive */
-function setAutoBackup_(data) {
-  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'dailyBackup') ScriptApp.deleteTrigger(t); });
-  const hour = Math.min(Math.max(Math.round(num_(data.hour)), 0), 23);
-  if (data.enabled) ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(hour).create();
-  saveSetting_('Auto_Backup', data.enabled ? 'نعم' : 'لا');
-  saveSetting_('Backup_Hour', hour);
-  saveSetting_('Drive_Keep', Math.max(Math.round(num_(data.keep)) || 30, 1));
-  return { success: true };
-}
-
 function requestCode_(data, user) {
   const purpose = data.purpose === 'restore' ? 'restore' : 'close';
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  PropertiesService.getScriptProperties().setProperty('CONFIRM_CODE', JSON.stringify({ code: code, purpose: purpose, user: user.username, exp: Date.now() + 5 * 60 * 1000, tries: 0 }));
+  HOST.props.set('CONFIRM_CODE', JSON.stringify({ code: code, purpose: purpose, user: user.username, exp: Date.now() + 5 * 60 * 1000, tries: 0 }));
   return { success: true, code: code };
 }
 
 function checkCode_(purpose, code, user) {
-  const props = PropertiesService.getScriptProperties();
-  const raw = props.getProperty('CONFIRM_CODE');
+  const props = HOST.props;
+  const raw = props.get('CONFIRM_CODE');
   if (!raw) throw new Error('اطلب رقم تأكيد جديد');
   const c = JSON.parse(raw);
   if (c.purpose !== purpose || c.user !== user.username || Date.now() > c.exp) {
-    props.deleteProperty('CONFIRM_CODE');
+    props.del('CONFIRM_CODE');
     throw new Error('رقم التأكيد منتهي، اطلب رقماً جديداً');
   }
   if (clean_(code) !== c.code) {
     c.tries = (c.tries || 0) + 1;
-    if (c.tries >= 3) { props.deleteProperty('CONFIRM_CODE'); throw new Error('رقم التأكيد خطأ 3 مرات، اطلب رقماً جديداً'); }
-    props.setProperty('CONFIRM_CODE', JSON.stringify(c));
+    if (c.tries >= 3) { props.del('CONFIRM_CODE'); throw new Error('رقم التأكيد خطأ 3 مرات، اطلب رقماً جديداً'); }
+    props.set('CONFIRM_CODE', JSON.stringify(c));
     throw new Error('رقم التأكيد غير صحيح');
   }
-  props.deleteProperty('CONFIRM_CODE');
+  props.del('CONFIRM_CODE');
 }
 
 function restoreAll_(data, user) {
@@ -1607,7 +1451,7 @@ function restoreAll_(data, user) {
   const backup = data.backup;
   if (!backup || backup.app !== 'scrap-warehouse' || !backup.sheets) throw new Error('ملف النسخة غير صالح');
   if (!backup.sheets.Users || !(backup.sheets.Users.rows || []).length) throw new Error('النسخة لا تحتوي على مستخدمين');
-  const ss = ss_();
+  const ss = HOST.db;
   Object.keys(SHEETS).forEach(name => {
     if (name === 'Requests') return;
     const part = backup.sheets[name];
@@ -1616,13 +1460,13 @@ function restoreAll_(data, user) {
     sh.clearContents();
     const headers = part && part.headers && part.headers.length ? part.headers : SHEETS[name];
     const rows = part && Array.isArray(part.rows) ? part.rows : [];
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     if (rows.length) {
       sh.getRange(2, 1, rows.length, headers.length).setValues(rows.map(r => headers.map((h, j) => cell_(h, r[j]))));
     }
   });
   resetCache_();
-  PropertiesService.getScriptProperties().deleteProperty('SCHEMA_VERSION');
+  HOST.props.del('SCHEMA_VERSION');
   setup_();
   audit_(user, 'استرجاع نسخة', 'الكل', '', null, { exported_at: backup.exported_at });
   return { success: true, exported_at: backup.exported_at };
@@ -1927,7 +1771,7 @@ function closePeriod_(data, user) {
   Object.keys(holderD).forEach(h => {
     const d = round_(holderD[h], 2);
     if (!d) return;
-    appendObj_('Advances', { ID: newId_('ADV'), Date: cutoff, Holder: h, Type: 'افتتاحي', Cashbox_ID: '', Amount: d, Notes: 'رصيد مُرحّل من إقفال ' + Utilities.formatDate(cutoff, tz_(), 'yyyy-MM-dd'), User: user.username });
+    appendObj_('Advances', { ID: newId_('ADV'), Date: cutoff, Holder: h, Type: 'افتتاحي', Cashbox_ID: '', Amount: d, Notes: 'رصيد مُرحّل من إقفال ' + HOST.formatDate(cutoff, tz_(), 'yyyy-MM-dd'), User: user.username });
     balances.holders[h] = d;
   });
 

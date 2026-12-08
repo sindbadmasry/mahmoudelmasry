@@ -50,22 +50,7 @@ window.KhordaParts.push(() => ({
           return res;
         } catch (e) { return { success: false, error: 'خطأ في قاعدة البيانات المحلية: ' + (e.message || e) }; }
       }
-      const target = url || this.apiUrl;
-      if (!target) { this.notify('اضبط رابط الشركة من الإعدادات أولاً', 'error'); return { success: false, error: 'no url' }; }
-      try {
-        const res = await fetch(target, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, data, token: this.token, ref: opts.ref || '', withData: !!opts.withData })
-        });
-        const json = await res.json();
-        this.online = true;
-        if (json && json.authError) { this.notify(json.error, 'error'); this.logout(); }
-        return json;
-      } catch (e) {
-        if (navigator.onLine === false) this.online = false;
-        return { success: false, offline: true, error: 'لا يوجد اتصال بالإنترنت أو الخادم لا يستجيب' };
-      }
+      return { success: false, error: 'هذه الشركة على نظام Google Sheets القديم وتم إلغاؤه. استخدم شركة أوفلاين أو أونلاين (Firebase)' };
     },
     uuid() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); },
     /* opts.queue: لو انقطع الإنترنت تُحفظ العملية على الجهاز وتُرسل لاحقاً (للإضافات فقط) */
@@ -85,7 +70,7 @@ window.KhordaParts.push(() => ({
         this.notify('لا يوجد إنترنت: تم حفظ العملية على الجهاز وستُرسل تلقائياً عند عودة الاتصال');
         return true;
       }
-      if (res && !res.authError && res.error !== 'no url') this.notify(res.error || 'حدث خطأ', 'error');
+      if (res && !res.authError && true) this.notify(res.error || 'حدث خطأ', 'error');
       return false;
     },
     saveQueue() { this.storageSet(this.ck(QUEUE_KEY), JSON.stringify(this.queue)); this.storageSet(this.ck(FAILED_KEY), JSON.stringify(this.failedQueue)); },
@@ -113,32 +98,11 @@ window.KhordaParts.push(() => ({
       if (this.queue.length) return this.queue.length + ' عملية في انتظار الإرسال';
       return this.failedQueue.length + ' عملية محفوظة رفضها الخادم';
     },
-    validUrl(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/.test(String(u || '').trim()); },
-    openApiModal() { this.apiForm = { url: this.apiUrl, status: '', ok: false }; this.apiModal = true; },
-    saveApiUrl() {
-      const u = String(this.apiForm.url || '').trim();
-      if (!this.validUrl(u)) { this.apiForm.status = 'الرابط غير صحيح. يجب أن يكون بالشكل: https://script.google.com/macros/s/.../exec'; this.apiForm.ok = false; return false; }
-      const changed = u !== this.apiUrl;
-      this.apiUrl = u;
-      if (this.company && this.company.mode === 'online') { this.company.url = u; const c = this.companies.find(x => x.id === this.company.id); if (c) c.url = u; this.saveCompanies(); }
-      this.apiForm.status = 'تم حفظ الرابط'; this.apiForm.ok = true;
-      this.notify('تم حفظ رابط السكريبت');
-      if (changed && this.isLoggedIn) { this.notify('تم تغيير الرابط، سجّل الدخول مرة أخرى'); this.logout(); }
-      return true;
-    },
-    async testApi() {
-      const u = String(this.apiForm.url || '').trim();
-      if (!this.validUrl(u)) { this.apiForm.status = 'الرابط غير صحيح'; this.apiForm.ok = false; return; }
-      this.apiForm.status = 'جاري الاختبار...'; this.apiForm.ok = true;
-      const res = await this.callApi('ping', {}, u);
-      this.apiForm.ok = !!(res && res.success);
-      this.apiForm.status = this.apiForm.ok ? 'تم الاتصال بنجاح ✓' : ('فشل الاتصال: ' + (res && res.error || ''));
-    },
 
     /* ---------- الدخول ---------- */
     async login() {
       if (!this.company) { this.coScreen = true; return; }
-      if (!this.isOffline && !this.isCloud && !this.apiUrl) { this.openApiModal(); return; }
+      if (!this.isOffline && !this.isCloud) return this.notify('نظام Google Sheets القديم تم إلغاؤه. احذف هذه الشركة من الجهاز وأنشئ شركة جديدة واسترجع فيها نسخة احتياطية', 'error');
       if (!this.loginForm.username || !this.loginForm.password) return this.notify('أدخل اسم المستخدم وكلمة المرور', 'error');
       this.loading = true;
       const res = await this.callApi('login', this.loginForm);
@@ -173,7 +137,6 @@ window.KhordaParts.push(() => ({
     applyData(res, cache = true) {
       this.data = Object.assign(EMPTY_DATA(), res);
       this.settingsForm = { Shop_Name: this.setting('Shop_Name', ''), Shop_Phone: this.setting('Shop_Phone', '') };
-      this.driveForm = { enabled: this.setting('Auto_Backup', '') === 'نعم', hour: this.num(this.setting('Backup_Hour', 2)), keep: this.num(this.setting('Drive_Keep', 30)) };
       if (this.defaultWh && !this.whById(this.defaultWh)) this.defaultWh = '';
       const shop = String(this.setting('Shop_Name', '') || '').trim();
       if (shop && this.company && this.company.name !== shop) { this.company.name = shop; const c = this.companies.find(x => x.id === this.company.id); if (c) c.name = shop; this.saveCompanies(); }
