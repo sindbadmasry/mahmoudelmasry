@@ -236,8 +236,10 @@ window.KhordaParts.push(() => ({
     matAvg(id) { const m = this.materialById(id); return m ? this.num(m.Avg_Cost || m.Buy_Price) : 0; },
     get selectedMaterial() { return this.materialById(this.txForm.Material_ID); },
     txWh(t) { return t.Warehouse_ID || this.mainWh; },
-    moneyCb(r) { return r.Advance_Holder || r.Partner_ID ? '' : (r.Cashbox_ID || this.generalCb); },
-    sourceLabel(r) { return r.Partner_ID ? 'الشريك ' + this.partnerName(r.Partner_ID) : r.Advance_Holder ? 'سلفة ' + r.Advance_Holder : this.cbName(this.moneyCb(r)); },
+    moneyCb(r) { return r.Advance_Holder || r.Partner_ID || r.Credit === 'نعم' ? '' : (r.Cashbox_ID || this.generalCb); },
+    /* مصروف يدخل في الأرباح والخسائر (نقل الشراء المحمّل على التكلفة لا يُحسب مرتين) */
+    plExp(e) { return e.In_Cost === 'نعم' ? 0 : this.num(e.Amount); },
+    sourceLabel(r) { return r.Credit === 'نعم' ? 'آجل على ' + r.Party : r.Partner_ID ? 'الشريك ' + this.partnerName(r.Partner_ID) : r.Advance_Holder ? 'سلفة ' + r.Advance_Holder : this.cbName(this.moneyCb(r)); },
     get matCategories() { return this.uniq(this.materials.map(m => m.Category)); },
     get expCategories() { return this.uniq((this.data.Expenses || []).map(e => e.Category || '')); },
 
@@ -372,7 +374,7 @@ window.KhordaParts.push(() => ({
         if (i.Type === 'شراء') { s.buyTotal += i.Total; s.buyCount++; }
         else { s.sellTotal += i.Total; s.sellCount++; s.grossProfit += i.Total - i.Cost; }
       });
-      s.expenses = (this.data.Expenses || []).filter(e => inR(e.Date) && inW(e.Warehouse_ID)).reduce((a, e) => a + this.num(e.Amount), 0);
+      s.expenses = (this.data.Expenses || []).filter(e => inR(e.Date) && inW(e.Warehouse_ID)).reduce((a, e) => a + this.plExp(e), 0);
       s.salaries = (this.data.WorkerTx || []).filter(t => inR(t.Date) && inW(t.Warehouse_ID)).reduce((a, t) => a + this.salaryCost(t), 0);
       s.wasteLoss = (this.data.StockMoves || []).filter(m => inR(m.Date) && inW(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse)).reduce((a, m) => a + this.num(m.Cost_Value), 0);
       s.sortGain = (this.data.Sorts || []).filter(r => inR(r.Date) && inW(r.Warehouse_ID)).reduce((a, r) => a + (r.Role === 'خام' ? -1 : 1) * this.num(r.Value), 0);
@@ -400,7 +402,7 @@ window.KhordaParts.push(() => ({
     get expenseByCategory() {
       const q = this.expFilter.q.trim().toLowerCase();
       const map = {};
-      this.periodExpenses.filter(e => this.matchText(q, e.Description, e.Notes, e.Category)).forEach(e => {
+      this.periodExpenses.filter(e => e.In_Cost !== 'نعم' && this.matchText(q, e.Description, e.Notes, e.Category)).forEach(e => {
         const c = String(e.Category || '').trim() || 'غير مصنف';
         map[c] = map[c] || { cat: c, total: 0, count: 0 };
         map[c].total += this.num(e.Amount); map[c].count++;
@@ -471,6 +473,9 @@ window.KhordaParts.push(() => ({
       });
       (this.data.Payments || []).filter(p => String(p.Party).trim() === name).forEach(p => {
         rows.push({ date: p.Date, desc: 'سند ' + p.Type + (p.Notes ? ' - ' + p.Notes : ''), a: p.Type === 'صرف' ? this.num(p.Amount) : 0, b: p.Type === 'قبض' ? this.num(p.Amount) : 0, ref: { type: 'pay', rec: p } });
+      });
+      (this.data.Expenses || []).filter(e => e.Credit === 'نعم' && String(e.Party || '').trim() === name).forEach(e => {
+        rows.push({ date: e.Date, desc: 'مصاريف ' + (e.Description || e.Category), a: 0, b: this.num(e.Amount), ref: { type: 'exp', rec: e } });
       });
       return this.finishRows(rows);
     },

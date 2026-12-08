@@ -7,6 +7,10 @@ window.KhordaParts.push(() => ({
       if (ref.type === 'inv') this.openInvoice(r.Type, null, r);
       else if (ref.type === 'move') this.openMoveModal(r.Type, null, r);
       else if (ref.type === 'pay') this.openPaymentModal(r.Type, '', '', r);
+      else if (ref.type === 'exp' && r.Ref_ID) {
+        const inv = this.invoices.find(i => i.ID === r.Ref_ID), mv = (this.data.StockMoves || []).find(m => m.ID === r.Ref_ID);
+        if (inv) this.openInvoice(inv.Type, null, inv); else if (mv) this.openMoveModal(mv.Type, null, mv); else this.notify('الفاتورة / الحركة المرتبطة غير موجودة', 'error');
+      }
       else if (ref.type === 'exp') this.openExpenseModal('', r);
       else if (ref.type === 'adv') this.openAdvanceModal(r.Type, '', '', r);
       else if (ref.type === 'ct') this.openCashTransferModal(r);
@@ -30,15 +34,39 @@ window.KhordaParts.push(() => ({
           ID: inv.ID, orig: inv.Date, Type: inv.Type, Warehouse_ID: this.txWh(inv), Party: cash ? '' : inv.Party,
           Paid: Math.abs(inv.Paid - inv.Total) < 0.01 ? '' : inv.Paid, Source: this.srcOf(inv), Date: this.dateKey(inv.Date), Notes: inv.Notes || '',
           Truck_No: inv.Truck_No || '', Driver: inv.Driver || '', Photos: this.photoIds(inv.Photos), newPhotos: [],
-          lines: inv.lines.map(t => ({ key: ++this.lineKey, Material_ID: t.Material_ID, Pack_Name: t.Pack_Name || '', useScale: !!t.Gross, Gross: t.Gross, Tare: t.Tare, Qty: t.Pack_Name ? t.Pack_Qty : t.Qty, Unit_Price: t.Unit_Price }))
+          lines: inv.lines.map(t => ({ key: ++this.lineKey, Material_ID: t.Material_ID, Pack_Name: t.Pack_Name || '', useScale: !!t.Gross, Gross: t.Gross, Tare: t.Tare, Qty: t.Pack_Name ? t.Pack_Qty : t.Qty, Unit_Price: t.Unit_Price })),
+          T: this.newTransport(inv, this.txWh(inv), inv.Type === 'شراء')
         };
       } else {
         const wh = this.myWarehouses.some(w => w.ID === this.workWh) ? this.workWh : (this.myWarehouses[0] || {}).ID;
-        this.invForm = { ID: '', Type: type, Warehouse_ID: wh, Party: '', Paid: '', Source: 'CB:' + this.whCashbox(wh), Date: this.today(), Notes: '', Truck_No: '', Driver: '', Photos: [], newPhotos: [], lines: [] };
+        this.invForm = { ID: '', Type: type, Warehouse_ID: wh, Party: '', Paid: '', Source: 'CB:' + this.whCashbox(wh), Date: this.today(), Notes: '', Truck_No: '', Driver: '', Photos: [], newPhotos: [], lines: [], T: this.newTransport(null, wh, type === 'شراء') };
         this.invForm.lines.push(this.newLine(mat));
       }
       this.invModal.show = true;
     },
+    /* ---------- مصاريف النقل (فاتورة / نقل بين المخازن) ---------- */
+    newTransport(rec, wh, inCost) {
+      const e = rec ? (this.data.Expenses || []).find(x => x.Ref_ID === rec.ID) : null;
+      if (e) return { on: true, Mode: e.Rate_Mode || 'fixed', Rate: e.Rate, Amount: e.Amount, Party: e.Party || '', Pay: e.Credit === 'نعم' ? 'credit' : 'now', In_Cost: e.In_Cost === 'نعم', Source: e.Credit === 'نعم' ? 'CB:' + this.whCashbox(wh) : this.srcOf(e) };
+      return { on: false, Mode: 'fixed', Rate: '', Amount: '', Party: '', Pay: 'now', In_Cost: !!inCost, Source: 'CB:' + this.whCashbox(wh) };
+    },
+    trAmount(t, qty) {
+      if (!t || !t.on) return 0;
+      return t.Mode === 'fixed' ? this.round(this.num(t.Amount)) : this.round(this.num(t.Rate) * this.num(qty) / (t.Mode === 'ton' ? 1000 : 1));
+    },
+    trPayload(t, qty, allowInCost) {
+      if (!t || !t.on || this.trAmount(t, qty) <= 0) return null;
+      return { Mode: t.Mode, Rate: t.Rate, Amount: t.Mode === 'fixed' ? t.Amount : '', Party: t.Party, Credit: t.Pay === 'credit', In_Cost: !!(allowInCost && t.In_Cost), ...(t.Pay === 'credit' ? {} : this.parseSource(t.Source)) };
+    },
+    trCheck(t, qty) {
+      if (!t || !t.on) return '';
+      if (this.trAmount(t, qty) <= 0) return 'أدخل مبلغ مصاريف النقل أو ألغِ اختيارها';
+      if (t.Pay === 'credit' && !String(t.Party || '').trim()) return 'اكتب اسم الناقل لتسجيل النقل آجلاً على حسابه';
+      return '';
+    },
+    get invQty() { return this.invForm.lines.reduce((s, l) => s + this.lineBase(l), 0); },
+    get moveQty() { return this.num(this.moveForm.Qty_Sent) * this.moveFactor; },
+
     /* ---------- اختيار عدة أصناف مرة واحدة ---------- */
     openPicker() {
       const have = new Set(this.invForm.lines.filter(l => l.Material_ID).map(l => l.Material_ID));
@@ -109,6 +137,8 @@ window.KhordaParts.push(() => ({
       }
       if (this.invShortages.length) return this.notify(this.invShortages[0], 'error');
       if (f.Paid !== '' && this.num(f.Paid) > this.invTotal + 0.001) return this.notify('المدفوع أكبر من إجمالي الفاتورة', 'error');
+      const trErr = this.trCheck(f.T, this.invQty);
+      if (trErr) return this.notify(trErr, 'error');
       const photos = f.Photos.slice();
       if (f.newPhotos.length) {
         this.loading = true; this.loadingText = 'جاري رفع الصور...';
@@ -122,7 +152,7 @@ window.KhordaParts.push(() => ({
       }
       const payload = {
         ID: f.ID || '', Type: f.Type, Warehouse_ID: f.Warehouse_ID, Party: f.Party, Paid: f.Paid, Notes: f.Notes, Truck_No: f.Truck_No, Driver: f.Driver, Photos: photos.join(','),
-        Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), ...this.parseSource(f.Source),
+        Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), ...this.parseSource(f.Source), Transport: this.trPayload(f.T, this.invQty, f.Type === 'شراء'),
         lines: f.lines.map(l => {
           const scale = l.useScale && !l.Pack_Name;
           return { Material_ID: l.Material_ID, Gross: scale ? l.Gross : '', Tare: scale ? l.Tare : '', Qty: l.Pack_Name ? '' : this.lineUnits(l),
@@ -198,11 +228,11 @@ window.KhordaParts.push(() => ({
           Pack_Name: rec.Type === 'جرد' ? '' : (rec.Pack_Name || ''),
           Qty_Sent: rec.Type === 'نقل' ? this.num(rec.Qty_Sent) / f : '', Qty_Received: rec.Type === 'نقل' ? this.num(rec.Qty_Received) / f : '',
           Waste_Qty: rec.Type === 'هالك' ? this.num(rec.Waste_Qty) / f : '', Actual_Qty: rec.Type === 'جرد' ? rec.Qty_Received : '',
-          Date: this.dateKey(rec.Date), Notes: rec.Notes
+          Date: this.dateKey(rec.Date), Notes: rec.Notes, T: this.newTransport(rec, rec.From_Warehouse)
         };
       } else {
         const from = this.myWarehouses.some(w => w.ID === (this.stockWh || this.workWh)) ? (this.stockWh || this.workWh) : (this.myWarehouses[0] || {}).ID;
-        this.moveForm = { ID: '', Type: type, Material_ID: mat ? mat.ID : '', From_Warehouse: from, To_Warehouse: '', Pack_Name: '', Qty_Sent: '', Qty_Received: '', Waste_Qty: '', Actual_Qty: '', Date: this.today(), Notes: '' };
+        this.moveForm = { ID: '', Type: type, Material_ID: mat ? mat.ID : '', From_Warehouse: from, To_Warehouse: '', Pack_Name: '', Qty_Sent: '', Qty_Received: '', Waste_Qty: '', Actual_Qty: '', Date: this.today(), Notes: '', T: this.newTransport(null, from) };
       }
       this.moveModal.show = true;
     },
@@ -221,8 +251,10 @@ window.KhordaParts.push(() => ({
       if (f.Type === 'نقل' && this.num(f.Qty_Sent) <= 0) return this.notify('أدخل الكمية المرسلة', 'error');
       if (f.Type === 'هالك' && this.num(f.Waste_Qty) <= 0) return this.notify('أدخل كمية الهالك', 'error');
       if (f.Type === 'جرد' && f.Actual_Qty === '') return this.notify('أدخل الرصيد الفعلي', 'error');
-      const payload = { ...f, Pack_Factor: f.Pack_Name ? this.moveFactor : '', Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date) };
-      delete payload.orig;
+      const trErr = f.Type === 'نقل' ? this.trCheck(f.T, this.moveQty) : '';
+      if (trErr) return this.notify(trErr, 'error');
+      const payload = { ...f, Pack_Factor: f.Pack_Name ? this.moveFactor : '', Date: f.ID ? this.editDate(f.orig, f.Date) : this.dateParam(f.Date), Transport: f.Type === 'نقل' ? this.trPayload(f.T, this.moveQty, false) : null };
+      delete payload.orig; delete payload.T;
       if (await this.run('saveStockMove', payload, f.ID ? 'تم حفظ التعديل' : 'تم الحفظ', { queue: true, label: f.Type + ' ' + this.unitOf(f.Material_ID) + ' ' + ((this.materialById(f.Material_ID) || {}).Name || '') })) this.moveModal.show = false;
     },
 

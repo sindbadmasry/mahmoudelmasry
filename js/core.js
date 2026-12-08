@@ -1,7 +1,7 @@
 const API_URL_KEY = 'scrap_api_url';
 const COMPANIES_KEY = 'khorda_companies', CURRENT_KEY = 'khorda_current';
 const APP_URL = 'https://sindbadmasry.github.io/Khorda/';
-const APP_VERSION = '5.7.0';
+const APP_VERSION = '5.8.0';
 const SESSION_KEY = 'scrap_session';
 const XLSX_URL = 'vendor/xlsx.full.min.js';
 const SHEET_LABELS = {
@@ -104,7 +104,7 @@ function scrapApp() {
 
     apiModal: false,
     apiForm: { url: '', status: '', ok: false },
-    invModal: { show: false }, invForm: { Source: '', lines: [], Photos: [], newPhotos: [] }, lineKey: 0,
+    invModal: { show: false }, invForm: { Source: '', lines: [], Photos: [], newPhotos: [], T: { on: false, Mode: 'fixed', Rate: '', Amount: '', Party: '', Pay: 'now', In_Cost: false, Source: '' } }, lineKey: 0,
     priceBoard: { show: false, rows: [], scalePacks: true }, priceHist: { show: false, id: '' },
     attW: { show: false, day: '', rows: [] }, auditW: { show: false, rows: [], filter: '' },
     userModal: { show: false }, queueModal: false, queue: [], failedQueue: [], online: true, flushing: false,
@@ -116,7 +116,7 @@ function scrapApp() {
     pickW: { show: false, q: '', rows: [] },
     qrW: { show: false, svg: '', link: '' }, scanW: { show: false, error: '' }, scanStream: null,
     localPhotos: {}, offlineSnaps: [], backupReminder: '', gdrive: { email: '', folderId: '', last: '', token: '', exp: 0 },
-    moveModal: { show: false }, moveForm: { Pack_Name: '' },
+    moveModal: { show: false }, moveForm: { Pack_Name: '', T: { on: false, Mode: 'fixed', Rate: '', Amount: '', Party: '', Pay: 'now', In_Cost: false, Source: '' } },
     sortModal: { show: false }, sortForm: { outputs: [] },
     partnerModal: { show: false }, partnerForm: {}, ptxModal: { show: false }, ptxForm: {},
     distW: { show: false, from: '', to: '', notes: '' }, partnersReport: false,

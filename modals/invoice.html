@@ -77,6 +77,27 @@
         </div>
       </div>
       <p x-show="invForm.Paid !== '' && invTotal - num(invForm.Paid) > 0" class="text-xs font-black text-amber-700" x-text="'المتبقي آجل: ' + fmt(invTotal - num(invForm.Paid)) + ' ج'"></p>
+      <div class="p-3 rounded-2xl space-y-2 border" :class="invForm.T.on ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200'">
+        <label class="flex items-center gap-2 cursor-pointer text-sm font-black text-slate-700"><input type="checkbox" x-model="invForm.T.on" class="w-4 h-4 accent-sky-600"><i class="fa-solid fa-truck text-sky-600"></i> مصاريف النقل (اختياري)
+          <span x-show="invForm.T.on" class="mr-auto text-sky-700 tabular-nums" x-text="fmt(trAmount(invForm.T, invQty)) + ' ج'"></span></label>
+        <div x-show="invForm.T.on" class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">طريقة الحساب</label>
+              <select x-model="invForm.T.Mode" class="inp bg-white"><option value="fixed">مبلغ ثابت</option><option value="ton">سعر الطن</option><option value="unit">سعر الوحدة (كجم/قطعة)</option></select></div>
+            <div x-show="invForm.T.Mode === 'fixed'"><label class="lbl">المبلغ</label><input type="number" step="any" x-model="invForm.T.Amount" class="inp bg-white"></div>
+            <div x-show="invForm.T.Mode !== 'fixed'"><label class="lbl" x-text="invForm.T.Mode === 'ton' ? 'سعر الطن' : 'سعر الوحدة'"></label><input type="number" step="any" x-model="invForm.T.Rate" class="inp bg-white"></div>
+          </div>
+          <p x-show="invForm.T.Mode !== 'fixed'" class="text-[10px] font-black text-sky-700" x-text="'الكمية: ' + fmt(invQty) + (invForm.T.Mode === 'ton' ? ' كجم = ' + fmt(invQty / 1000) + ' طن' : '') + ' ← ' + fmt(trAmount(invForm.T, invQty)) + ' ج'"></p>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">الناقل (اختياري)</label><input type="text" x-model="invForm.T.Party" list="partiesList" placeholder="اسم صاحب العربية" class="inp bg-white"></div>
+            <div><label class="lbl">الدفع</label>
+              <select x-model="invForm.T.Pay" class="inp bg-white"><option value="now">مدفوع الآن</option><option value="credit">آجل على حساب الناقل</option></select></div>
+          </div>
+          <div x-show="invForm.T.Pay !== 'credit'"><label class="lbl">الدفع من</label>
+            <select x-model="invForm.T.Source" class="inp bg-white"><template x-for="o in moneyOptions(true, 'pay')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select></div>
+          <label x-show="invForm.Type === 'شراء'" class="flex items-center gap-2 cursor-pointer text-xs font-black text-slate-700"><input type="checkbox" x-model="invForm.T.In_Cost" class="w-4 h-4 accent-amber-600"> يُضاف على تكلفة البضاعة (يرفع متوسط تكلفة الأصناف بدل ما يظهر مصروف)</label>
+        </div>
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="lbl">التاريخ</label><input type="date" x-model="invForm.Date" class="inp"></div>
         <div><label class="lbl">ملاحظات</label><input type="text" x-model="invForm.Notes" class="inp"></div>
@@ -146,6 +167,26 @@
             <div><label class="lbl" x-text="'المرسل (' + moveUnitName + ')'"></label><input type="number" step="any" x-model="moveForm.Qty_Sent" class="inp"></div>
             <div><label class="lbl" x-text="'المستلم (' + moveUnitName + ') - فارغ = نفس المرسل'"></label><input type="number" step="any" x-model="moveForm.Qty_Received" :placeholder="moveForm.Qty_Sent" class="inp"></div>
           </div>
+          <div class="p-3 rounded-2xl space-y-2 border" :class="moveForm.T.on ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200'">
+        <label class="flex items-center gap-2 cursor-pointer text-sm font-black text-slate-700"><input type="checkbox" x-model="moveForm.T.on" class="w-4 h-4 accent-sky-600"><i class="fa-solid fa-truck text-sky-600"></i> مصاريف النقل (اختياري)
+          <span x-show="moveForm.T.on" class="mr-auto text-sky-700 tabular-nums" x-text="fmt(trAmount(moveForm.T, moveQty)) + ' ج'"></span></label>
+        <div x-show="moveForm.T.on" class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">طريقة الحساب</label>
+              <select x-model="moveForm.T.Mode" class="inp bg-white"><option value="fixed">مبلغ ثابت</option><option value="ton">سعر الطن</option><option value="unit">سعر الوحدة (كجم/قطعة)</option></select></div>
+            <div x-show="moveForm.T.Mode === 'fixed'"><label class="lbl">المبلغ</label><input type="number" step="any" x-model="moveForm.T.Amount" class="inp bg-white"></div>
+            <div x-show="moveForm.T.Mode !== 'fixed'"><label class="lbl" x-text="moveForm.T.Mode === 'ton' ? 'سعر الطن' : 'سعر الوحدة'"></label><input type="number" step="any" x-model="moveForm.T.Rate" class="inp bg-white"></div>
+          </div>
+          <p x-show="moveForm.T.Mode !== 'fixed'" class="text-[10px] font-black text-sky-700" x-text="'الكمية: ' + fmt(moveQty) + (moveForm.T.Mode === 'ton' ? ' كجم = ' + fmt(moveQty / 1000) + ' طن' : '') + ' ← ' + fmt(trAmount(moveForm.T, moveQty)) + ' ج'"></p>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="lbl">الناقل (اختياري)</label><input type="text" x-model="moveForm.T.Party" list="partiesList" placeholder="اسم صاحب العربية" class="inp bg-white"></div>
+            <div><label class="lbl">الدفع</label>
+              <select x-model="moveForm.T.Pay" class="inp bg-white"><option value="now">مدفوع الآن</option><option value="credit">آجل على حساب الناقل</option></select></div>
+          </div>
+          <div x-show="moveForm.T.Pay !== 'credit'"><label class="lbl">الدفع من</label>
+            <select x-model="moveForm.T.Source" class="inp bg-white"><template x-for="o in moneyOptions(true, 'pay')" :key="o.v"><option :value="o.v" x-text="o.n"></option></template></select></div>
+        </div>
+      </div>
           <p x-show="moveWaste > 0" class="p-3 bg-rose-50 rounded-xl text-xs font-black text-rose-700" x-text="'هالك النقل: ' + fmt(moveWaste * moveFactor) + ' ' + unitOf(moveForm.Material_ID) + (isAdmin ? ' (قيمته ' + fmt(moveWaste * moveFactor * matAvg(moveForm.Material_ID)) + ' ج)' : '')"></p>
         </div>
       </template>

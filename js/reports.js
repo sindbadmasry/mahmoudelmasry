@@ -87,7 +87,7 @@ window.KhordaParts.push(() => ({
       const row = id => rows[id] || (rows[id] = { name: id ? this.whName(id) : 'عام (غير مرتبط بمخزن)', sales: 0, gross: 0, expenses: 0, salaries: 0, waste: 0 });
       this.warehouses.forEach(w => row(w.ID));
       this.transactions.filter(t => t.Type === 'بيع' && this.inRange(t.Date)).forEach(t => { const r = row(this.txWh(t)); r.sales += this.num(t.Total); r.gross += this.num(t.Total) - this.num(t.Cost_Total); });
-      (this.data.Expenses || []).filter(e => this.inRange(e.Date)).forEach(e => { row(e.Warehouse_ID || '').expenses += this.num(e.Amount); });
+      (this.data.Expenses || []).filter(e => this.inRange(e.Date)).forEach(e => { row(e.Warehouse_ID || '').expenses += this.plExp(e); });
       (this.data.WorkerTx || []).filter(t => this.inRange(t.Date)).forEach(t => { row(t.Warehouse_ID || '').salaries += this.salaryCost(t); });
       (this.data.StockMoves || []).filter(m => this.inRange(m.Date)).forEach(m => { row(m.Type === 'نقل' ? m.To_Warehouse : m.From_Warehouse).waste += this.num(m.Cost_Value); });
       return Object.entries(rows).filter(([id, r]) => id || r.expenses || r.salaries).map(([, r]) => ({ ...r, net: this.round(r.gross - r.expenses - r.salaries - r.waste) }));

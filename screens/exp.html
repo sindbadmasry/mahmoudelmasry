@@ -54,13 +54,13 @@
           <template x-for="e in expenseList" :key="e.ID">
             <div class="px-4 py-3 border-b last:border-0 flex justify-between items-center gap-2">
               <div>
-                <p class="font-black text-sm"><span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ml-1" x-text="e.Category || 'غير مصنف'"></span><span x-text="e.Description !== e.Category ? e.Description : ''"></span> <span x-show="e.Edited_By" class="edited">معدّل</span></p>
+                <p class="font-black text-sm"><span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ml-1" x-text="e.Category || 'غير مصنف'"></span><span x-text="e.Description !== e.Category ? e.Description : ''"></span> <span x-show="e.Edited_By" class="edited">معدّل</span> <span x-show="e.In_Cost === 'نعم'" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">على تكلفة البضاعة</span> <span x-show="e.Ref_ID" class="text-[10px] text-sky-700" x-text="'↩ ' + e.Ref_ID"></span></p>
                 <p class="text-[10px] text-slate-400 font-bold" x-text="fmtDate(e.Date) + ' - ' + sourceLabel(e) + (e.Warehouse_ID ? ' - ' + whName(e.Warehouse_ID) : '') + ' - ' + e.User + (e.Notes ? ' - ' + e.Notes : '')"></p>
               </div>
               <div class="flex items-center gap-2">
                 <span class="font-black text-rose-600 tabular-nums" x-text="fmt(e.Amount)"></span>
                 <button x-show="isAdmin" @click="openEdit({type:'exp', rec:e})" class="text-slate-300 hover:text-amber-600"><i class="fa-solid fa-pen"></i></button>
-                <button x-show="isAdmin" @click="confirmDelete('deleteExpense', e.ID, 'حذف المصروف؟')" class="text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+                <button x-show="isAdmin && !e.Ref_ID" @click="confirmDelete('deleteExpense', e.ID, 'حذف المصروف؟')" class="text-slate-300 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
               </div>
             </div>
           </template>
